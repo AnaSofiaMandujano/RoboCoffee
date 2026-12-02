@@ -126,10 +126,10 @@ RoboCoffee/
 │                             calibración de odometría y registros del 17 nov 2026
 ├── webots/                   mundos, controladores y PROTOs con sus mallas
 ├── vision/                   sistema de visión cenital, calibraciones y datos de las 39 llegadas
-├── ingenieria-industrial/    productos de ingeniería industrial (AMEF, tiempos, capacidad, KPI)
+├── ingenieria-industrial/    productos de ingeniería industrial (tiempos, capacidad, KPI, riesgos)
 │   └── flexsim/              modelos de FlexSim y resultados del Experimenter
-├── datos/                    datos de las micropruebas, indicadores de desempeño y BOM
-├── documentos/               bitácora D-Lab (estado del arte), AMEF y diferenciador tecnológico
+├── datos/                    lista de materiales (BOM)
+├── documentos/               bitácora D-Lab (con el estado del arte y la BOM) y diferenciador tecnológico
 └── media/                    fotografías del prototipo e imágenes de este README
 ```
 
@@ -146,9 +146,9 @@ Cada carpeta tiene su propio `README.md` con el detalle de su contenido.
 | Algoritmo 1, Tabla XI (control y odometría) | `robot/` |
 | Fig. 8, Sección IV-A (simulación) | `webots/` |
 | Fig. 7, Fig. 9, Tabla XII (visión y 39 llegadas) | `vision/` |
-| Micro-Test 1 (cadena de pesaje) | `plataforma-web/scale_logs/`, `datos/micropruebas/` |
-| Tabla VI y AMEF, Tabla II (estado del arte) | `documentos/` |
-| Fig. 1 y análisis de sistemas | `ingenieria-industrial/` |
+| Micro-Test 1 (cadena de pesaje) | `plataforma-web/scale_logs/` |
+| Tabla II (estado del arte) | `documentos/` (hoja *Estado del arte* de la bitácora) |
+| Fig. 1 y análisis de sistemas, FlexSim | `ingenieria-industrial/` |
 
 ## Compilar el artículo
 
@@ -161,10 +161,9 @@ Se necesita una distribución de LaTeX (TeX Live o MiKTeX) o Overleaf. La clase 
 
 ## Videos
 
-<!-- Pegar aquí las ligas (YouTube o Drive) -->
-- Corridas físicas A→B→A con la cámara cenital: _liga pendiente_
-- Simulación en Webots: _liga pendiente_
-- Plataforma web: _liga pendiente_
+- [Plataforma web](https://drive.google.com/file/d/1efXd62g8qUSljC_Rzywsy2AfsvR1OSfu/view?usp=sharing)
+- [Movimiento del robot a los puntos A y B](https://drive.google.com/file/d/1RSkdrEJeh3upJZV147QmRbH6qdxoClaJ/view?usp=sharing)
+- [Simulación en Webots](https://drive.google.com/file/d/1nZ4Yejdq-1htnxDpjzJ6KBlMyDlWH27-/view?usp=sharing)
 
 ## Cómo usar cada parte
 
@@ -254,7 +253,7 @@ El diseño del front end tiene tres roles: el cliente elige su bebida y su mesa,
 - Cerrar el lazo de posición con la cámara cenital, para quitar la deriva que hoy limita el lazo abierto a unos cuatro ciclos, y corregir la escala de la odometría.
 - Ajustar los tiempos límite de la máquina de estados a los tiempos de tramo medidos y aislar la causa de los atascos.
 - Agregar rampas en S al arrancar y frenar, la regla de histéresis en el firmware, el divisor para medir el voltaje de la batería y el sensor ultrasónico como causa de paro.
-- Usar un vaso más alto, porque hoy el cliente tiene que agacharse para tomarlo (AMEF).
+- Usar un vaso más alto, porque hoy el cliente tiene que agacharse para tomarlo.
 - Conectar el adaptador a la computadora central con el robot en movimiento y repetir los ciclos en lazo cerrado, pesando el vaso antes y después.
 - Hacer el estudio de tiempos, el modelo de capacidad de la flotilla y las pruebas con varios robots; solo después, las pruebas piloto en una cafetería.
 
@@ -276,11 +275,11 @@ El diseño del front end tiene tres roles: el cliente elige su bebida y su mesa,
 
 | Integrante | Responsabilidad |
 |---|---|
-| Clara Alejandra Flores Sierra (líder) | Electrónica, diseño del adaptador y redacción del artículo |
+| Clara Alejandra Flores Sierra (líder) | Electrónica, diseño del adaptador (CAD), firmware, sistema de medición por visión y redacción del artículo |
 | Ana Sofía Mandujano Rodríguez | Electrónica, diseño del adaptador y redacción del artículo |
 | Samantha Gómez Manríquez | Plataforma web |
 | Tania Danae Ramírez Alcalá | Simulación en Webots y controlador de movimiento |
-| Juan Álvaro Hernández Fernández | Ingeniería industrial, AMEF y sistema de medición por visión |
+| Juan Álvaro Hernández Fernández | Ingeniería industrial y simulación en FlexSim |
 
 Supervisión: Dr. Jorge A. Lizarraga y Mtra. Luz Graciela Baca.
 
