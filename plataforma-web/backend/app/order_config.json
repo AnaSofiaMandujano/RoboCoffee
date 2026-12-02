@@ -1,0 +1,42 @@
+{
+  "_comment": "Business configuration. Editing this file needs NO database migration; restart the backend to apply.",
+
+  "_products_comment": "price/description/ingredients/tag: presentation only (payment is a demo). nominal_weight_g = cup + drink + lid (reference values from the design mockup: replace with the averages measured on the adapter). tolerance_g = accepted deviation.",
+  "currency": "MXN",
+  "products": [
+    { "code": "C1", "name": "Americano", "price": 45, "tag": "Classic",
+      "description": "Double espresso lengthened with hot water. Clean, bold and smooth.",
+      "ingredients": ["Double espresso", "Hot water"], "nominal_weight_g": 345.0, "tolerance_g": 3.5 },
+    { "code": "C2", "name": "Latte", "price": 55, "tag": "House favourite",
+      "description": "Espresso with silky steamed milk and a thin layer of microfoam.",
+      "ingredients": ["Espresso", "Steamed milk", "Microfoam"], "nominal_weight_g": 380.2, "tolerance_g": 4.0 },
+    { "code": "C3", "name": "Frappé", "price": 60, "tag": "Iced",
+      "description": "Blended iced coffee with milk and a touch of syrup.",
+      "ingredients": ["Espresso", "Milk", "Ice", "Syrup"], "nominal_weight_g": 410.8, "tolerance_g": 5.0 }
+  ],
+
+  "_tables_comment": "number -> robot destination (protocolo.py DESTINOS) and distance in metres. Distances are <POR MEDIR>: update after measuring with tape.",
+  "tables": [
+    { "number": 1, "robot_destination": "MESA1", "distance_m": 1.0 },
+    { "number": 2, "robot_destination": "MESA2", "distance_m": 2.0 },
+    { "number": 3, "robot_destination": "MESA3", "distance_m": 3.0 }
+  ],
+
+  "_statuses_comment": "PROVISIONAL names: not approved yet (09_pendientes, contradiction 1). Rename freely; the DB stores status as plain text.",
+  "statuses": ["PENDIENTE", "DESPACHADA", "EN_CAMINO", "EN_MESA", "ESPERANDO_RETIRO", "ENTREGADA", "NO_RECOGIDO", "NO_ENTREGADO", "RECHAZADA", "CANCELADA"],
+  "initial_status": "PENDIENTE",
+
+  "_dispatch_comment": "Dispatch to the robot (Phase 4): orders in dispatch_from can be sent; when the robot accepts ORDEN they move to dispatched_status. Rejections keep the status.",
+  "dispatch_from": ["PENDIENTE"],
+  "dispatched_status": "DESPACHADA",
+
+  "_trip_comment": "Trip lifecycle (5.4/5.5): status set when the robot reaches the table, when the adapter starts waiting for the customer (pickup_pending_status), when the cup is taken (scale, manual Retirado or robot), and when the robot is back at base. null = keep the current status.",
+  "arrived_status": "EN_MESA",
+  "pickup_pending_status": "ESPERANDO_RETIRO",
+  "delivered_status": "ENTREGADA",
+  "returned_status": null,
+
+  "_end_comment": "6.2 terminal statuses for trips WITHOUT a delivery. pickup_expired_status: set the moment the robot leaves the table because its t_entrega expired (nobody took the cup). undelivered_status: set when the robot is back at base without a delivery for any other reason (error, cancelled on the robot, lost link). null = keep the current status.",
+  "pickup_expired_status": "NO_RECOGIDO",
+  "undelivered_status": "NO_ENTREGADO"
+}

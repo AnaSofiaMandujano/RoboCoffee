@@ -209,7 +209,7 @@ python servidor_simulado.py        # terminal 1: robot simulado, con la misma m�
 python consola_ordenes.py          # terminal 2: mandar órdenes a mano, por ejemplo MESA2
 ```
 
-Con el robot real se usa `python main_real.py --host <IP del robot>`, que guarda un registro `transiciones_<fecha>.csv` por sesión; los registros del 17 nov 2026 están en la misma carpeta. La guía completa del software del robot está en `robot/README.md`.
+Con el robot real se usa `python main_real.py --host <IP del robot>`, que guarda un registro `transiciones_<fecha>.csv` por sesión. Los registros de movimiento y de transiciones de las corridas (17 nov 2026, y los de preparación de la demostración del 29 y 30 nov) están en `robot/registros/`. La guía completa del software del robot está en `robot/README.md`.
 
 ### Simulación en Webots
 
@@ -230,7 +230,15 @@ El sketch está en `firmware/`. Se abre con Arduino IDE (placa *Arduino Nano*, p
 
 ### Plataforma web
 
-La plataforma corre con Docker Compose (backend FastAPI con PostgreSQL y front end React + Vite). El backend guarda los pedidos, los manda a la máquina de estados y recibe las lecturas del adaptador a través de `scale_bridge/`. Los pasos para levantarla están en `plataforma-web/README.md`.
+La plataforma corre con Docker Compose (backend FastAPI con PostgreSQL y front end React + Vite). El backend guarda los pedidos, los manda a la máquina de estados y recibe las lecturas del adaptador a través de `scale_bridge/`. Los pasos para levantarla están en `plataforma-web/README.md`:
+
+```bash
+cd plataforma-web
+copy .env.example .env        # en Mac/Linux: cp .env.example .env
+docker compose up --build     # http://localhost:5173
+```
+
+El backend se conecta a la máquina de estados de `robot/` por TCP (puerto 9000): no hay una copia aparte del código del robot dentro de `plataforma-web/`, la plataforma usa la misma carpeta `robot/` de la raíz.
 
 El diseño del front end tiene tres roles: el cliente elige su bebida y su mesa, paga y sigue el pedido; el administrador ve la ocupación de las mesas, el peso y la calidad del café, el estado del robot y las estadísticas; y la unidad robot muestra la telemetría. Las pantallas de diseño usan datos simulados.
 
