@@ -1,0 +1,63 @@
+# latexmkrc -- Team 4, LabDST (Overleaf)
+#
+# Put this file in the ROOT of the Overleaf project, next to the folders
+# "Equipo 4 - segundo corte" and "Equipo 4 - respuesta - segundo corte".
+# The name is exactly "latexmkrc", with no extension.
+#
+# Why: Overleaf names every build "output" (output.pdf, output.aux), so it
+# never writes "Equipo 4 - segundo corte.aux", the file that \LabDSTpaper
+# reads with the xr package, and every line reference of the letter prints
+# "??". This file does two things:
+#  1. When the paper is the main document, it keeps a copy of the paper's
+#     .aux next to the paper's .tex, with the name that the letter reads.
+#  2. When the letter is the main document and that copy is missing or older
+#     than the paper's .tex, latexmk first compiles the paper in its own
+#     folder (example "xr_latexmkrc" distributed with latexmk, J. Collins,
+#     also given in the Overleaf guide "Cross referencing with the xr
+#     package in Overleaf").
+
+# --- 1. Copy of the paper's .aux after the paper compiles in Overleaf ------
+$success_cmd = 'internal keep_paper_aux';
+sub keep_paper_aux {
+    # Only in Overleaf, where every build is named "output".
+    return 0 unless ( defined $root_filename && $root_filename eq 'output' );
+    return 0 unless ( defined $tex_basename && $tex_basename ne '' );
+    my $from = ( defined $aux_dir1 ? $aux_dir1 : '' ) . 'output.aux';
+    open( my $fh, '<', $from ) or return 0;
+    my $line_labels = grep { /\\newlabel\{ln:/ } <$fh>;
+    close $fh;
+    # Only the paper has line labels: the .aux of the letter is never copied.
+    return 0 unless $line_labels;
+    copy $from, "$tex_basename.aux";
+    return 0;
+}
+
+# --- 2. Compile the paper before the letter when needed -------------------
+# Folder, inside the paper's folder, for the files of that compilation.
+$sub_doc_output = 'output-subdoc';
+
+# The paper is compiled with pdfLaTeX, without stopping on errors.
+@sub_doc_options = ();
+push @sub_doc_options, '-pdf', '-interaction=nonstopmode';
+
+# Lets older versions of latexmk (before 4.80) see the missing .aux.
+push @file_not_found, '^No file\\s*(.+)\s*$';
+
+add_cus_dep( 'tex', 'aux', 0, 'makeexternaldocument' );
+sub makeexternaldocument {
+    if ( $root_filename ne $_[0] )  {
+        my ($base_name, $path) = fileparse( $_[0] );
+        pushd $path;
+        my $return = system "latexmk",
+                            @sub_doc_options,
+                            "-aux-directory=$sub_doc_output",
+                            "-output-directory=$sub_doc_output",
+                            $base_name;
+        if ( ($sub_doc_output ne '') && ($sub_doc_output ne '.') ) {
+            rdb_add_generated( "$sub_doc_output/$base_name.aux" );
+            copy "$sub_doc_output/$base_name.aux", ".";
+        }
+        popd;
+        return $return;
+    }
+}
