@@ -1,0 +1,215 @@
+% =================================================================
+% bibliography.bib -- RoboCoffee, Team 4, LabDST ITESO (third cut)
+% Rule: an entry is included only if its DOI, publisher page, or
+% official URL was checked. Entries of the first cut that could not be
+% verified (estrada2026, the ICRA version of lizarraga2026, and the
+% "Pinout Manual" title of the OAK9) were removed.
+% =================================================================
+
+% ---------- Course documents (they exist; the OAK9 datasheet is the
+% source requested by the reviewers in R4.1 and R4.3)
+
+@misc{oak9datasheet,
+  author       = {Liz{\'a}rraga, Jorge A.},
+  title        = {Ficha t{\'e}cnica: identificaci{\'o}n del prototipo demostrador, plataforma de robot m{\'o}vil diferencial},
+  howpublished = {Course material, Laboratorio de Desarrollo de Soluciones Tecnol{\'o}gicas (LabDST), ITESO, Guadalajara, Mexico},
+  month        = aug,
+  year         = {2026},
+  note         = {In Spanish}
+}
+
+@misc{lizarraga2026kin,
+  author       = {Liz{\'a}rraga, Jorge A.},
+  title        = {Sesi{\'o}n t{\'e}cnica 1: modelado cinem{\'a}tico de robots diferenciales},
+  howpublished = {Course slides, LabDST, Department of Technological and Industrial Processes, ITESO, Tlaquepaque, Mexico},
+  month        = aug,
+  year         = {2026},
+  note         = {In Spanish}
+}
+
+@misc{lizarraga2026filters,
+  author       = {Liz{\'a}rraga, Jorge A.},
+  title        = {Aplicaci{\'o}n de filtros},
+  howpublished = {Course notes, LabDST, ITESO, Tlaquepaque, Mexico},
+  month        = sep,
+  year         = {2026},
+  note         = {In Spanish}
+}
+
+% ---------- Kinematics, control, and state estimation
+
+@book{siegwart2011,
+  author    = {Siegwart, Roland and Nourbakhsh, Illah R. and Scaramuzza, Davide},
+  title     = {Introduction to Autonomous Mobile Robots},
+  edition   = {2nd},
+  publisher = {MIT Press},
+  address   = {Cambridge, MA, USA},
+  year      = {2011}
+}
+
+@book{siciliano2009,
+  author    = {Siciliano, Bruno and Sciavicco, Lorenzo and Villani, Luigi and Oriolo, Giuseppe},
+  title     = {Robotics: Modelling, Planning and Control},
+  publisher = {Springer},
+  address   = {London, U.K.},
+  year      = {2009},
+  doi       = {10.1007/978-1-84628-642-1}
+}
+
+@article{whitney1969,
+  author  = {Whitney, Daniel E.},
+  title   = {Resolved Motion Rate Control of Manipulators and Human Prostheses},
+  journal = {IEEE Transactions on Man-Machine Systems},
+  volume  = {10},
+  number  = {2},
+  pages   = {47--53},
+  year    = {1969},
+  doi     = {10.1109/TMMS.1969.299896}
+}
+
+@inproceedings{borenstein1996gyro,
+  author    = {Borenstein, Johann and Feng, Liqiang},
+  title     = {Gyrodometry: A New Method for Combining Data from Gyros and Odometry in Mobile Robots},
+  booktitle = {Proc. IEEE Int. Conf. Robotics and Automation (ICRA)},
+  year      = {1996},
+  pages     = {423--428},
+  doi       = {10.1109/ROBOT.1996.503813}
+}
+
+% ---------- Component datasheets (requested in R3.1 and R3.3)
+
+@manual{hx711datasheet,
+  organization = {{Avia Semiconductor (Xiamen) Ltd.}},
+  title        = {{HX711}: 24-Bit Analog-to-Digital Converter ({ADC}) for Weigh Scales},
+  address      = {Xiamen, China},
+  note         = {Datasheet},
+  url          = {http://en.aviaic.com/}
+}
+
+@manual{lm2596datasheet,
+  organization = {{Texas Instruments}},
+  title        = {{LM2596 SIMPLE SWITCHER} Power Converter 150-{kHz} 3-{A} Step-Down Voltage Regulator},
+  address      = {Dallas, TX, USA},
+  note         = {Datasheet SNVS124G, Nov. 1999, revised Mar. 2023},
+  url          = {https://www.ti.com/lit/gpn/lm2596}
+}
+
+@misc{unit_loadcell,
+  author = {{UNIT Electronics}},
+  title  = {Celda de carga de 1, 5, 10 y 20 kg con m{\'o}dulo amplificador {HX711}},
+  year   = {2026},
+  url    = {https://uelectronics.com/producto/celdas-de-carga-1-5-10-20-kg-con-modulo-hx711/},
+  note   = {Product page (in Spanish). Accessed: Oct. 15, 2026}
+}
+
+@manual{tal220datasheet,
+  organization = {{HTC Sensor}},
+  title        = {{TAL220} Parallel Beam Load Cell},
+  note         = {Datasheet provided by UNIT Electronics for its load-cell kits},
+  url          = {https://uelectronics.com/wp-content/uploads/2019/12/TAL220M4M5Update.pdf}
+}
+
+% ---------- State of the art (R4.5)
+
+@article{garciaharo2021,
+  author  = {Garcia-Haro, Juan Miguel and O{\~n}a, Edwin Daniel and Hernandez-Vicen, Juan and Martinez, Santiago and Balaguer, Carlos},
+  title   = {Service Robots in Catering Applications: A Review and Future Challenges},
+  journal = {Electronics},
+  volume  = {10},
+  number  = {1},
+  pages   = {47},
+  year    = {2021},
+  doi     = {10.3390/electronics10010047}
+}
+
+@misc{bear_servi,
+  author = {{Bear Robotics}},
+  title  = {Servi: Hospitality's Best {AI} Robot Waiter Assistant},
+  year   = {2026},
+  url    = {https://www.bearrobotics.ai/servi},
+  note   = {Product page. Accessed: Oct. 14, 2026}
+}
+
+@misc{lg_servebot,
+  author = {{LG Electronics USA}},
+  title  = {{CLOi ServeBot} 3.0 ({LDLTR30}): Product Page},
+  year   = {2026},
+  url    = {https://solutions.lg.com/us/cloi-servebot/lg-ldltr30},
+  note   = {Model listed as discontinued. Accessed: Oct. 14, 2026}
+}
+
+@misc{lg_servebot_press,
+  author = {{LG Electronics USA}},
+  title  = {{LG} Unveils New {CLOi ServeBot} at 2023 {National Restaurant Association Show}},
+  month  = may,
+  year   = {2023},
+  url    = {https://www.lg.com/us/business/press-release/lg-unveils-new-cloi-servebot-at-2023-national-restaurant-association-show},
+  note   = {Press release. Accessed: Oct. 14, 2026}
+}
+
+@article{hamaguchi2005,
+  author  = {Hamaguchi, Masafumi and Taniguchi, Takao},
+  title   = {Damping and Transfer Control of Liquid in a Cylindrical Container Using a Wheeled Mobile Robot},
+  journal = {Journal of Robotics and Mechatronics},
+  volume  = {17},
+  number  = {5},
+  pages   = {546--552},
+  year    = {2005},
+  doi     = {10.20965/jrm.2005.p0546}
+}
+
+@article{mayer2012,
+  author  = {Mayer, Hans C. and Krechetnikov, Rouslan},
+  title   = {Walking with Coffee: Why Does It Spill?},
+  journal = {Physical Review E},
+  volume  = {85},
+  number  = {4},
+  pages   = {046117},
+  year    = {2012},
+  doi     = {10.1103/PhysRevE.85.046117}
+}
+
+@article{mattfeld2017,
+  author  = {Mattfeld, Ryan S. and Muth, Eric R. and Hoover, Adam W.},
+  title   = {Measuring the Consumption of Individual Solid and Liquid Bites Using a Table-Embedded Scale During Unrestricted Eating},
+  journal = {IEEE Journal of Biomedical and Health Informatics},
+  volume  = {21},
+  number  = {6},
+  pages   = {1711--1718},
+  year    = {2017},
+  doi     = {10.1109/JBHI.2016.2632621}
+}
+
+@inproceedings{hong2024,
+  author    = {Hong, Seung Chan and Tian, Leimin and Cosgun, Akansel and Kuli{\'c}, Dana},
+  title     = {``{One Soy Latte for Daniel}'': Visual and Movement Communication of Intention from a Robot Waiter to a Group of Customers},
+  booktitle = {Proc. 33rd IEEE Int. Conf. Robot and Human Interactive Communication (RO-MAN)},
+  address   = {Pasadena, CA, USA},
+  year      = {2024},
+  pages     = {725--731},
+  doi       = {10.1109/RO-MAN60168.2024.10731270}
+}
+
+% ---------- Overhead vision system (arrival measurement)
+
+@article{garrido2014,
+  author  = {Garrido-Jurado, Sergio and Mu{\~n}oz-Salinas, Rafael and Madrid-Cuevas, Francisco J. and Mar{\'i}n-Jim{\'e}nez, Manuel J.},
+  title   = {Automatic Generation and Detection of Highly Reliable Fiducial Markers Under Occlusion},
+  journal = {Pattern Recognition},
+  volume  = {47},
+  number  = {6},
+  pages   = {2280--2292},
+  year    = {2014},
+  doi     = {10.1016/j.patcog.2014.01.005}
+}
+
+@article{zhang2000,
+  author  = {Zhang, Zhengyou},
+  title   = {A Flexible New Technique for Camera Calibration},
+  journal = {IEEE Transactions on Pattern Analysis and Machine Intelligence},
+  volume  = {22},
+  number  = {11},
+  pages   = {1330--1334},
+  year    = {2000},
+  doi     = {10.1109/34.888718}
+}

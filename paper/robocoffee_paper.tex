@@ -1,0 +1,916 @@
+% The class loads lineno; this line only asks for the line numbers in the outer
+% margins (left column on the left, right column on the right), so that they do
+% not overlap the text in two-column mode. It does not load the package.
+\PassOptionsToPackage{switch}{lineno}
+\documentclass[lettersize,journal]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{array}
+\usepackage[hyphens]{url}
+\usepackage{graphicx}
+\usepackage{cite}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, fit, backgrounds}
+\usepackage[americanvoltages]{circuitikz}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+
+
+% ---------------------------
+% Document
+% ---------------------------
+\begin{document}
+
+\title{RoboCoffee: Design and Integration of an Intelligent Delivery Adapter Module for Autonomous Cafeteria Service}
+
+\author{ Clara A. Flores-Sierra, Samantha Gómez-Manríquez, Juan A. Hernández-Fernández, Ana S. Mandujano-Rodríguez, Tania D. Ramírez-Alcalá, Jorge A. Lizarraga, Graciela Baca
+\thanks{The authors are with the Department of Technological and Industrial Processes, ITESO, Tlaquepaque 45604, Jalisco, Mexico.}}
+
+\markboth{Laboratory of Technological Solutions Development (LabDST) -- ITESO}%
+{Flores-Sierra \MakeLowercase{\textit{et al.}}: RoboCoffee: Intelligent Delivery Adapter Module}
+
+\maketitle
+
+%=================================================================
+\begin{abstract}
+\linelabel{ln:abs}Beverage delivery in university cafeterias relies on counter pickup, which crowds the bar during peak hours. This paper presents the design, integration, and first tests of RoboCoffee, an early-stage prototype of an intelligent delivery adapter for the OAK9 differential mobile platform. The adapter weighs the cup with a load cell and is designed to detect its placement and removal and to check the delivered mass against a nominal portion; a state machine on a central computer sends the robot to a predefined point per table, where the customer is notified through the ordering platform. \linelabel{ln:abs-res}All physical tests used a paper cup full of water. On the bench, the weighing chain showed a noise of 0.07\,g and detected 30 of 30 placements and removals. A calibrated overhead camera with fiducial markers measured 39 autonomous arrivals of the physical robot between two stations 1.0\,m apart: 82\,\% fell within 150\,mm, and the mean error of all arrivals was 108\,mm (86\,mm without five that followed a loss of heading in a turn), above the 50\,mm requirement, while the error of the open-loop odometry grew after four cycles. In Webots, the peak cup acceleration was 0.34\,m/s$^2$, below the 0.5\,m/s$^2$ requirement, with a spill margin of about 6.8. RoboCoffee is therefore a laboratory prototype, not ready for a real cafeteria: it works only under the specific conditions of this paper, and the closed-loop positioning, the portion check, and the integrated delivery remain to be validated.\linelabel{ln:abs-end}
+\end{abstract}
+
+\begin{IEEEkeywords}
+\linelabel{ln:kw}Service robots, load cell, portion verification, sloshing, finite-state machine, fiducial markers.
+\end{IEEEkeywords}
+
+%=================================================================
+% SECTION I: INTRODUCTION AND RELATED WORK
+%=================================================================
+\section{Introduction}
+\label{sec:intro}
+
+\IEEEPARstart{I}{n} \linelabel{ln:intro}university dining environments, such as the cafeterias at ITESO, beverage delivery operates primarily through a traditional counter pickup system. Customers place orders, baristas prepare beverages manually, and customers retrieve their orders at the main counter. During peak hours, this crowds the pickup counter, lengthens waiting times, and exposes beverages to spills or delays.
+
+\linelabel{ln:intro-se}A systems analysis of the service separates the \textit{production system} at the bar (order management, grinding, extraction, steaming, and topping), which stays manual and outside the scope, from the \textit{logistics system} (order assignment, payload detection, routing to the tables, delivery verification, and return to the loading point), which the delivery adapter on the OAK9 addresses.
+
+% Context diagram and problem tree, drawn as vector graphics.
+\begin{figure*}[!t]
+\centering
+\begin{minipage}[b]{0.55\textwidth}\centering
+\begin{tikzpicture}[scale=0.85, transform shape, font=\footnotesize,
+  sys/.style={draw, rounded corners=2pt, fill=blue!6, align=center, text width=1.3cm, minimum height=8mm, inner sep=2pt},
+  ext/.style={draw, fill=gray!10, align=center, text width=1.35cm, minimum height=8mm, inner sep=2pt},
+  arr/.style={-{Latex[length=1.6mm]}, semithick},
+  lab/.style={font=\scriptsize, align=center, inner sep=1pt}]
+\node[sys] (ad) at (-1.05, 0.9) {Delivery adapter};
+\node[sys] (ro) at (-1.05,-0.9) {OAK9 robot};
+\node[sys] (pc) at ( 1.25, 0.0) {Central computer};
+\draw[arr] (ad.east) -| node[lab, above, pos=0.3]{mass, state} (pc.north);
+\draw[arr] (pc.south) |- node[lab, below, pos=0.75]{commands} (ro.east);
+\draw[semithick, dotted] (ad.south) -- node[lab, right]{carries} (ro.north);
+\begin{scope}[on background layer]
+\node[draw, thick, rounded corners, fit=(ad)(ro)(pc), inner sep=5pt, label={[font=\scriptsize]above:RoboCoffee delivery system}] (bd) {};
+\end{scope}
+\node[ext] (ba) at (-3.9, 0.9) {Barista (bar)};
+\node[ext, dashed, fill=white] (cm) at (-3.9,-0.9) {Capacity model (outside scope)};
+\node[ext] (ah) at ( 4.0, 1.1) {Admin (dashboard)};
+\node[ext] (cu) at ( 4.0,-0.2) {Customer (web app)};
+\draw[arr] (ba.east) -- node[lab, above]{cup at A} (ad.west);
+\draw[arr, dashed] (cm.east) -- node[lab, above]{$N$} (cm.east -| bd.west);
+\draw[arr, {Latex[length=1.6mm]}-{Latex[length=1.6mm]}] (ah.west -| bd.east) -- node[lab, above]{telemetry} (ah.west);
+\draw[arr] ([yshift=1.2mm]cu.west) -- node[lab, above]{order} ([yshift=1.2mm]cu.west -| pc.east);
+\draw[arr] ([yshift=-1.2mm]cu.west -| pc.east) -- node[lab, below]{status} ([yshift=-1.2mm]cu.west);
+\draw[arr] (ro.south) -- ++(0,-0.5) -| node[lab, below, pos=0.25]{cup delivered at point B} (cu.south);
+\end{tikzpicture}\\[1pt]
+{\footnotesize (a)}
+\end{minipage}\hfill
+\begin{minipage}[b]{0.43\textwidth}\centering
+\begin{tikzpicture}[scale=0.92, transform shape, font=\scriptsize,
+  eff/.style={draw, fill=orange!10, align=center, text width=1.5cm, minimum height=9mm, inner sep=2pt},
+  cau/.style={draw, fill=gray!10, align=center, text width=1.95cm, minimum height=9mm, inner sep=2pt},
+  core/.style={draw, thick, fill=red!8, align=center, text width=5.2cm, minimum height=8mm, inner sep=2pt, font=\footnotesize},
+  arr/.style={-{Latex[length=1.6mm]}, semithick}]
+\node[core] (cp) at (0,0) {Manual handover of beverages\\at the pickup counter};
+\node[eff] (e1) at (-2.6, 1.3) {Congestion at\\the pickup area};
+\node[eff] (e2) at (-0.87, 1.3) {Longer\\waiting time};
+\node[eff] (e3) at ( 0.87, 1.3) {Spills and\\delays};
+\node[eff] (e4) at ( 2.6, 1.3) {No delivery or\\portion data};
+\node[cau] (c1) at (-2.35,-1.3) {Counter pickup is\\the only channel};
+\node[cau] (c2) at ( 0.00,-1.3) {Customer walks to\\the counter and back};
+\node[cau] (c3) at ( 2.35,-1.3) {Handover and portion\\are not recorded};
+\foreach \e in {e1,e2,e3,e4} \draw[arr] (cp.north -| \e.south) -- (\e.south);
+\foreach \c in {c1,c2,c3} \draw[arr] (\c.north) -- (cp.south -| \c.north);
+\node[font=\scriptsize\itshape] at (0, 1.98) {Effects};
+\node[font=\scriptsize\itshape] at (0,-1.98) {Causes};
+\end{tikzpicture}\\[1pt]
+{\footnotesize (b)}
+\end{minipage}
+\caption{(a) System context diagram of the RoboCoffee delivery system. (b) Problem tree of counter congestion.}
+\label{fig:context}
+\end{figure*}
+
+\subsection{Problem Statement and Research Question}
+\label{sec:problem}
+\linelabel{ln:ps}The central bottleneck lies in the manual transfer stage between beverage completion and customer reception. In the manual service, the customer orders and pays at the counter, waits while the barista prepares the beverage, is called when it is ready, picks it up at the counter, and carries it to a table; the delivery adapter targets the last three operations, whose duration in the manual service, the baseline of objective~2, has not been measured yet (Section~\ref{sec:microtests}).\linelabel{ln:ps-end} The core research question governing this investigation is:
+
+\begin{quote}
+\textit{\linelabel{ln:rq}How can an intelligent mechanical and electronic adapter module be integrated into a differential mobile platform to enable reliable, weight-verified, and autonomous coffee cup delivery without altering existing cafeteria barista workflows?}
+\end{quote}
+
+To address this question, the project sets the following technical objectives:
+\begin{itemize}
+    \item \linelabel{ln:obj}\textbf{Primary Objective:} Design and integrate an intelligent delivery adapter module (hereafter, the delivery adapter) mounted on an OAK9 differential mobile platform~\cite{oak9datasheet} for automated table delivery.
+    \item \textbf{Secondary Objectives:}
+    \begin{enumerate}
+        \item \linelabel{ln:obj1}Establish physical and digital coupling interfaces based on payload weight triggering ($\ge 150$\,g) and check the beverage mass against its nominal portion.
+        \item \linelabel{ln:obj2}Deliver each order to a predefined point per table and notify the customer, so that the time from order ready to pickup is shorter than in the manual counter service.
+        \item \linelabel{ln:obj3}Ensure fluid stability by limiting the horizontal acceleration of the cup to 0.5\,m/s$^2$.
+    \end{enumerate}
+\end{itemize}
+
+\linelabel{ln:scope}\textit{System boundaries:} one delivery adapter on one OAK9 demonstrator, without a redesign of the counter; the number of robots $N$ is an output of the capacity model of the industrial-engineering analysis, outside the hardware scope.\linelabel{ln:scope-end}
+
+\subsection{Context Diagram, Stakeholders, and Problem Tree}
+\label{sec:context}
+\linelabel{ln:stake}The operational interaction involves four stakeholder groups: baristas (operators), customers (end users), system administrators (maintenance and telemetry), and the delivery adapter itself. \linelabel{ln:ctx}Fig.~\ref{fig:context}(a) shows the physical and data flows between them, with the capacity model that sizes the fleet outside the system boundary, and Fig.~\ref{fig:context}(b) structures the causes and effects of counter congestion as a problem tree.
+
+\subsection{Functional Breakdown and Function Matrix}
+\label{sec:functions}
+\linelabel{ln:func}The delivery adapter is divided into four functional subsystems: the mechanical fixture (a recessed cup holder), sensing and weight verification (a load cell and an HX711 analog-to-digital converter, ADC), power management (its own battery and regulator), and communication with the navigation and ordering layers. Table~\ref{tab:function_matrix} maps each function of the system to its implementation and performance indicator, and Table~\ref{tab:acceptance_matrix} turns the indicators into requirements.\linelabel{ln:func-end}
+
+\begin{table}[!t]
+\caption{System Function Matrix}
+\label{tab:function_matrix}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.75cm}>{\raggedright\arraybackslash}p{3.35cm}>{\raggedright\arraybackslash}p{3.3cm}@{}}
+\toprule
+\textbf{Function} & \textbf{Implementation} & \textbf{Performance indicator} \\
+\midrule
+Payload detection & Bar load cell and HX711 24-bit ADC read by an Arduino Nano & Placement at $\bar m \ge 150$\,g; removal at $\bar m < 50$\,g; error $\le \pm 2.5$\,g \\
+Portion and transit check & Mass at A against the nominal portion; mass lost until pickup & $|m_A - m_{\mathrm{nom},j}| \le 10$\,g; $\Delta m \le 5$\,g \\
+Cup stabilization & Recessed 3D-printed holder; acceleration-limited profile & Cup acceleration $\le 0.5$\,m/s$^2$ \\
+Power regulation & 2S Li-ion pack and LM2596 buck regulator & 5.0\,V logic supply; pack voltage reported \\
+Communication & HC-05 Bluetooth to the central computer; TCP to the backend & Mass about every 0.5\,s; events with order and table \\
+Delivery logic & State machine on the central computer & Every transition logged with its cause \\
+Navigation & OAK9 closed-loop controller at $o_5$ & Arrival within 0.05\,m \\
+Arrival verification & Overhead camera with fiducial markers & Pose error measured independently of the odometry \\
+User notification & Order-status page of the web platform & Status updated within 5\,s of arrival \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Demonstrator Platform and Field Observations}
+\label{sec:fieldlog}
+\linelabel{ln:oak9}The OAK9~\cite{oak9datasheet} is a differential-drive platform with a cylindrical chassis of 200\,mm diameter and 92\,mm height and two 68\,mm drive wheels; the unit used in this work has two ball transfers, in front of and behind the wheel axle. Two DC motors with encoders, driven by an L298N bridge, are controlled by an ESP32-S3 board, which reads four HC-SR04P ultrasonic rangefinders, two TCRT5000 infrared sensors, an MPU6050 inertial unit, and the battery voltage. Its inputs are wheel commands, sent from a computer through the course library \texttt{oak9lib}, and its outputs are encoder, inertial, and range data. For this application, its limitations are the small top area, the absence of an absolute position sensor, and the short range of its ultrasonic sensors.\linelabel{ln:oak9-end}
+
+\linelabel{ln:obslog}Two laboratory sessions (20 and 24 Aug.\ 2026) reviewed its datasheet and example code and gave one observation, made in simulation, and two design hypotheses; the instrumented tests are in Section~\ref{sec:physres}. \linelabel{ln:obs1}\textit{Observation~1 (fluid inertia):} in the Webots simulation used to compare filters (3 Sep.\ 2026), the reference controller, which switches the pulse-width modulation (PWM) command between its extremes without filtering, started and stopped the robot abruptly~\cite{lizarraga2026filters}; these transients would splash a beverage, which points to acceleration-limited profiles. \linelabel{ln:obs2}\textit{Hypothesis~2 (vibration noise):} structural vibrations could create false load drops on the cell, which points to hysteresis and low-pass filtering; it will be checked on the moving robot. \linelabel{ln:obs3}\textit{Hypothesis~3 (payload clearance):} smooth table transfers would require a physical recess rather than a flat friction pad, which points to a 3D-printed recessed cup holder.\linelabel{ln:obs-end}
+
+\subsection{Related Work, Literature Comparison, and Benchmarking}
+\label{sec:rw}
+\linelabel{ln:rw}Garcia-Haro \textit{et al.}~\cite{garciaharo2021} proposed catering robotics as an emerging category of professional service robots, with waiter robots as its main example, and outlined guidelines for their architecture, interaction, planning, and execution.
+
+\linelabel{ln:rw-com}Commercial serving robots already sense payload weight: Servi detects completed deliveries with weight sensors and uses stabilizing trays against spills~\cite{bear_servi}, and the LG CLOi ServeBot detects loading and unloading with a load cell under each tray, returns to an unloading zone when a tray is full, uses a suspension against spillage~\cite{lg_servebot}, and drives to destinations pre-programmed on a map of the venue~\cite{lg_servebot_press}. In both, the weight is an event trigger, not a check of the delivered quantity.\linelabel{ln:rw-com-end}
+
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[scale=0.94, transform shape, font=\footnotesize,
+  blk/.style={draw, rounded corners=2pt, fill=blue!6, align=center, text width=2.0cm, minimum height=9mm, inner sep=2pt},
+  ext/.style={blk, fill=gray!10},
+  plan/.style={blk, dashed, fill=white},
+  arr/.style={-{Latex[length=1.8mm]}, semithick},
+  darr/.style={{Latex[length=1.8mm]}-{Latex[length=1.8mm]}, semithick},
+  lab/.style={font=\scriptsize, align=center, inner sep=1pt}]
+\node[blk] (cell) at (0, 0) {Bar load cell\\(cup holder)};
+\node[blk] (hx)   at (3.1, 0) {HX711\\24-bit ADC};
+\node[blk] (nano) at (6.2, 0) {Arduino Nano\\(ATmega328P)};
+\node[blk] (bt)   at (9.1, 0) {HC-05\\Bluetooth};
+\node[blk] (bat)  at (0, -1.45) {2S Li-ion pack\\7.4\,V nominal};
+\node[blk] (reg)  at (3.1, -1.45) {LM2596 buck\\regulator};
+\draw[arr] (cell) -- node[lab, above]{bridge} (hx);
+\draw[arr] (hx) -- node[lab, above]{2-wire\\serial} (nano);
+\draw[arr] (nano) -- node[lab, above]{UART} (bt);
+\draw[arr] (bat) -- node[lab, above]{switch} (reg);
+\draw[arr] (reg.east) -| node[lab, below, pos=0.45]{5\,V supply} (nano.south);
+\draw[arr] (bat.south) -- ++(0,-0.35) -| node[lab, below, pos=0.3]{pack voltage (divider)} ([xshift=6mm]nano.south);
+\begin{scope}[on background layer]
+\node[draw, dashed, rounded corners, fit=(cell)(bt)(bat), inner sep=5pt, yshift=-2mm, minimum height=3.05cm, label={[font=\scriptsize, anchor=south west]north west:Delivery adapter (own battery, independent of the robot)}] (ad) {};
+\end{scope}
+\node[blk, text width=2.95cm] (pc) at (13.2, 0) {Central computer:\\FastAPI backend,\\delivery state machine};
+\draw[arr] (bt) -- node[lab, above]{Bluetooth} (pc);
+\node[plan, text width=2.45cm] (cam) at (13.2, 1.5) {Overhead camera\\(ArUco markers)};
+\draw[arr, dashed] (cam) -- node[lab, right]{video} (pc);
+\node[ext, text width=2.45cm] (oak) at (13.2, -1.7) {OAK9 (ESP32-S3):\\wheel speed loops,\\MPU6050, ultrasonic};
+\draw[darr] (pc) -- node[lab, right]{Wi-Fi, \texttt{oak9lib}} (oak);
+\node[ext, text width=1.45cm] (web) at (16.55, 0) {Web clients: customer, admin};
+\draw[darr] (pc) -- node[lab, above]{HTTP,\\WS} (web);
+\end{tikzpicture}
+\caption{System architecture. The adapter reports the mass to the central computer, which derives the state of the holder, runs the delivery state machine, commands the OAK9, and serves the web platform through the Hypertext Transfer Protocol (HTTP) and WebSocket (WS). The overhead camera (dashed) measures the arrivals but does not yet close the position loop.}
+\label{fig:architecture}
+\end{figure*}
+
+\linelabel{ln:rw-slosh}For liquid transport, Hamaguchi and Taniguchi~\cite{hamaguchi2005} modeled the sloshing in a cylindrical container on a wheeled mobile robot as a spherical pendulum and used input shaping to bound its amplitude, and Mayer and Krechetnikov~\cite{mayer2012} showed that the fundamental mode of common cups is easily excited and that small jerks amplify it until spilling.
+
+\linelabel{ln:rw-weight}Load cells have also been used to detect events from mass changes: Mattfeld \textit{et al.}~\cite{mattfeld2017} detected and weighed individual bites and drinks with a table-embedded scale, detecting about 39\,\% of the bites with roughly one false positive per ten bites, caused by interactions with the scale that were not consumption.
+
+\linelabel{ln:rw-hri}At the table, Hong \textit{et al.}~\cite{hong2024} observed that serving robots usually stop at a fixed point per table, which leaves customers to identify each order; in a study with a Temi robot ($N=30$), personalizing the trajectory and the stopping point while displaying the order improved delivery accuracy.\linelabel{ln:rw-end}
+
+Table~\ref{tab:lit_matrix} \linelabel{ln:litm}compares the reviewed solutions using the functions of the proposed adapter as criteria; the complete comparison matrix, with the method and result of each source, is in the project logbook.
+
+\begin{table}[!t]
+\caption{Comparison of the Reviewed Solutions With the Proposed Delivery Adapter}
+\label{tab:lit_matrix}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lcccccc@{}}
+\toprule
+\textbf{Solution} & \textbf{W} & \textbf{P} & \textbf{S} & \textbf{T} & \textbf{N} & \textbf{R} \\
+\midrule
+Servi~\cite{bear_servi} & $\bullet$ & -- & $\bullet$ & $\bullet$ & -- & -- \\
+CLOi ServeBot~\cite{lg_servebot,lg_servebot_press} & $\bullet$ & -- & $\bullet$ & $\bullet$ & -- & -- \\
+Robot waiter study~\cite{hong2024} & -- & -- & -- & $\bullet$ & $\circ$ & -- \\
+Slosh-damping WMR~\cite{hamaguchi2005} & -- & -- & $\bullet$ & -- & -- & -- \\
+Table-embedded scale~\cite{mattfeld2017} & $\bullet$ & $\circ$ & -- & -- & -- & -- \\
+This work (design targets) & $\bullet$ & $\bullet$ & $\bullet$ & $\bullet$ & $\bullet$ & $\bullet$ \\
+\bottomrule
+\end{tabular*}
+\par\smallskip
+\begin{minipage}{\columnwidth}
+\scriptsize W: weight sensing. P: mass checked against a nominal portion. S: spill mitigation. T: predefined point per table. N: notification on the customer's device. R: add-on for an existing base. $\bullet$: reported; $\circ$: partial (display on the robot~\cite{hong2024}; mass without a nominal reference~\cite{mattfeld2017}); --: not reported.
+\end{minipage}
+\end{table}
+
+\linelabel{ln:gap}In the reviewed sources, weight sensing triggers loading, unloading, or capacity events~\cite{bear_servi,lg_servebot} or measures consumption without a nominal reference~\cite{mattfeld2017}, and the order is shown by the robot itself~\cite{hong2024}; none checks the delivered beverage against a nominal portion or notifies the customer on their own device. The proposed adapter targets this combination as an add-on for an existing differential base; the last row of Table~\ref{tab:lit_matrix} lists design targets, not results.\linelabel{ln:gap-end}
+
+%=================================================================
+% SECTION II: MATERIALS AND METHODS
+%=================================================================
+\section{Materials and Methods}
+\label{sec:methods}
+
+\subsection{System Architecture}
+\label{sec:arch}
+\linelabel{ln:arch}The system is structured into three layers (Fig.~\ref{fig:architecture}):
+\begin{enumerate}
+    \item \textbf{Sensing and payload interface layer:} a recessed cup holder on a bar load cell; an HX711 24-bit ADC~\cite{hx711datasheet} digitizes the bridge signal and transfers it through its own two-wire serial interface (PD\_SCK and DOUT), not I2C.
+    \item \textbf{Processing, communication, and power layer:} an Arduino Nano filters the readings and sends the mass to a central computer through an HC-05 Bluetooth module; the adapter has its own 2S Li-ion pack and LM2596 regulator~\cite{lm2596datasheet}, independent of the OAK9.
+    \item \textbf{Mobility and coordination layer:} the OAK9~\cite{oak9datasheet} executes the motion. On the central computer, a delivery state machine commands it over Wi-Fi through \texttt{oak9lib} and exchanges commands and events with the backend of the web platform over the Transmission Control Protocol (TCP); an overhead camera measures the arrivals independently of the odometry (Section~\ref{sec:vision}).\linelabel{ln:arch-end}
+\end{enumerate}
+
+\subsection{Requirements and Acceptance Criteria}
+\label{sec:req}
+\linelabel{ln:req}Table~\ref{tab:acceptance_matrix} lists the functional (FR) and non-functional (NFR) requirements, including those of the differentiator (FR-03 to FR-05), with an acceptance metric and a reproducible verification procedure for each one. Point A is the loading point at the counter, and point B is the predefined delivery point of each table. The tests take place in a 1.8\,m $\times$ 1.2\,m area (3 $\times$ 2 floor tiles of 0.6\,m), which the overhead camera covers; in the physical runs, A and B were at (210, 600) and (1210, 600)\,mm of its floor frame, 1.0\,m apart, and the kinematic analyses use 1.2\,m.
+
+\begin{table}[!t]
+\caption{System Requirements and Acceptance Criteria Matrix}
+\label{tab:acceptance_matrix}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.8cm}>{\raggedright\arraybackslash}p{1.5cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{3.2cm}@{}}
+\toprule
+\textbf{Req. ID} & \textbf{Description} & \textbf{Acceptance Metric} & \textbf{Verification} \\
+\midrule
+FR-01 & Cup placement detection & $\bar m \ge m_\mathrm{on} = 150$\,g at A & 30 placements on the bench; detection rate and latency \\
+FR-02 & Pickup confirmation & $\bar m < m_\mathrm{off} = 50$\,g at B & 30 removals on the bench; detection rate and latency \\
+FR-03 & Portion and transit check & $|m_A - m_{\mathrm{nom},j}| \le 10$\,g at A; $\Delta m \le 5$\,g until pickup & Cups at $m_{\mathrm{nom},j}$ and $\pm 20$\,g; known masses removed in transit \\
+FR-04 & Arrival at A and B & Position error $\le 0.05$\,m; a missed arrival is reported & Overhead camera (Section~\ref{sec:vision}); continuous A--B--A cycles \\
+FR-05 & Notification and pickup log & Status updated within 5\,s of arrival; times stored & Event times of the central computer; pickup time against the manual baseline \\
+NFR-01 & Delivery cycle time & $< 180$\,s from placement at A to pickup at B & Event times, 10 runs \\
+NFR-02 & Spill control & Cup acceleration $\le 0.5$\,m/s$^2$; no spilled mass & Accelerometer at the cup in Webots; cup weighed (0.1\,g) before and after 10 runs \\
+NFR-03 & Budget & $\le$ \$8{,}000\,MXN per team & Cost audit in the logbook \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Trade-Off Selection Matrices and Technical Justification}
+\label{sec:tradeoff}
+\linelabel{ln:trade}The alternatives of the two core subsystems were scored from 1 (worst) to 5 (best) on weighted criteria, and the weighted total decides the selection.
+
+\subsubsection{Cup Sensing}
+\linelabel{ln:sens}An infrared (IR) reflective sensor replaced the inductive sensor of the first version, which does not detect paper or ceramic cups. The load cell scores highest (Table~\ref{tab:selection}) because it is the only option that measures mass, which the portion check requires; its weakness is the integration effort (ADC, calibration, and tare).\linelabel{ln:sens-end}
+
+\subsubsection{Power Regulation}
+\linelabel{ln:pow}The adapter has its own battery, two 18650 Li-ion cells in series (2S, 7.4\,V), so it does not load the supply of the robot. The LM2596 buck regulator~\cite{lm2596datasheet} scores highest (Table~\ref{tab:selection}): from 7.4 to 5\,V a linear regulator has an efficiency close to $V_\mathrm{out}/V_\mathrm{in} \approx 68$\,\%, whereas the LM2596 reaches 80\,\% (5\,V version, 12\,V, 3\,A). At the low current of the adapter, a linear regulator would also be thermally acceptable, so autonomy drives the choice.
+
+\begin{table}[!t]
+\caption{Selection Matrices (Scores 1--5, Higher Is Better)}
+\label{tab:selection}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{3.2cm}>{\centering\arraybackslash}p{1.6cm}>{\centering\arraybackslash}p{1.6cm}>{\centering\arraybackslash}p{1.8cm}@{}}
+\toprule
+\textbf{Cup sensing (weight)} & \textbf{IR reflective sensor} & \textbf{Switch (KW12-N)} & \textbf{Load cell + HX711 (selected)} \\
+\midrule
+Variable type (0.25) & 1 & 1 & 5 \\
+Bump/noise immunity (0.20) & 3 & 2 & 3 \\
+State monitoring (0.25) & 1 & 1 & 5 \\
+Mechanical wear (0.15) & 5 & 2 & 4 \\
+Ease of integration (0.15) & 5 & 5 & 2 \\
+\textbf{Weighted total} & 2.60 & 1.95 & \textbf{4.00} \\
+\midrule
+\textbf{Power regulation (weight)} & \textbf{Linear (AMS1117)} & \textbf{Buck CV/CC (3 pots)} & \textbf{LM2596 buck (selected)} \\
+\midrule
+Energy efficiency (0.40) & 2 & 4 & 4 \\
+Thermal dissipation (0.25) & 3 & 5 & 5 \\
+Adjustment complexity (0.15) & 5 & 2 & 4 \\
+Output stability (0.20) & 4 & 3 & 3 \\
+\textbf{Weighted total} & 3.10 & 3.75 & \textbf{4.05} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\linelabel{ln:pow-budget}The 5\,V output of the LM2596 is specified for inputs of 7--40\,V~\cite{lm2596datasheet}, but a 2S pack discharges from 8.4\,V to below 7\,V; the adapter is therefore designed to report the pack voltage to an analog input (Fig.~\ref{fig:schematic}) and to be recharged before 7\,V. Its autonomy is $t \approx \eta\, V_\mathrm{bat} C_\mathrm{bat} / (5\,\mathrm{V} \cdot I)$, with $\eta \approx 0.8$, $C_\mathrm{bat}$ the capacity of one cell, and $I$ the current of the adapter, not yet measured.\linelabel{ln:pow-end}
+
+\subsection{Bill of Materials (BOM)}
+\label{sec:bom}
+\linelabel{ln:bom}Table~\ref{tab:bom_table} summarizes the parts of the adapter, grouped as in the bill of materials of its SolidWorks drawing (Fig.~\ref{fig:mech}), with its item numbers; the Nano, the two cells, and the four resistors of the dividers (Fig.~\ref{fig:schematic}) are not itemized in the drawing. \linelabel{ln:bom-removed}The ultrasonic sensors, the ESP32, and the LED array of the first version were removed, because the OAK9~\cite{oak9datasheet}, the Nano, and the web platform cover their functions; the complete BOM is in the logbook.
+
+\begin{table}[!t]
+\caption{Bill of Materials of the Delivery Adapter (Item Numbers as in Fig.~\ref{fig:mech})}
+\label{tab:bom_table}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.75cm} >{\raggedright\arraybackslash}p{2.6cm} c >{\raggedright\arraybackslash}p{4.4cm}@{}}
+\toprule
+\textbf{Item} & \textbf{Part} & \textbf{Qty} & \textbf{Description} \\
+\midrule
+1--5 & Main enclosure body, enclosure lid, scale platform base, load-cell spacer, cup holder & 5 & 3D-printed plastic \\
+6--11 & M3 inserts and hex socket screws & 43 & 20 brass heat-set inserts; screws of 40 (3), 25 (2), 20 (2), 8 (8), and 6\,mm (8) \\
+12 & Battery holder & 1 & Dual 18650 case with two 18650 Li-ion cells \\
+13 & DC-DC step-down module & 1 & LM2596, set to 5.0\,V~\cite{lm2596datasheet} \\
+14 & Microcontroller shield & 1 & Nano I/O shield v3.0 with an Arduino Nano V3 \\
+15 & Load cell sensor & 1 & 1\,kg straight bar; $1.0 \pm 0.15$\,mV/V~\cite{unit_loadcell} \\
+16 & Mini rocker switch & 1 & KCD11 single-pole on--off switch \\
+17 & ADC amplifier module & 1 & HX711, 24-bit, gain 128, 10 samples/s~\cite{hx711datasheet,unit_loadcell} \\
+18 & Coffee cup & 1 & Standard 16\,oz with lid; 355\,g with coffee \\
+19 & Bluetooth module & 1 & HC-05 serial transceiver \\
+20 & Extension & 1 & 3D-printed plastic ring between the body (1) and the lid (2) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Micro-Testing and Experimental Protocols}
+\label{sec:microtests}
+\linelabel{ln:mt-water}All the physical tests use a paper cup full of water in place of the coffee.
+\begin{enumerate}
+    \item \textbf{Micro-Test 1 (weighing chain):} \linelabel{ln:mt}\linelabel{ln:mt1}on the bench, the cell is calibrated with known masses and its readings, sent over Bluetooth, are compared with a reference scale; 100 readings at rest give $\sigma_m$; 30 placements and 30 removals give the detection rate and latency; and a hot beverage left for 3\,min gives the thermal drift and creep. A moving average of $n$ samples at a rate $f_s$ delays the signal by $(n-1)/(2f_s)$: at the 10 samples per second (SPS) of the module, 0.45\,s for $n = 10$ and 0.10\,s for the three-sample average of the current firmware.
+    \item \textbf{Micro-Test 2 (motion in simulation):} \linelabel{ln:mt2}in Webots, the robot travels 1\,m from A to B with and without a 355\,g cup of coffee, an accelerometer records the horizontal acceleration at the cup, and the wheel acceleration limit is swept; since Webots treats the coffee as a rigid mass, spilling is bounded analytically (Section~\ref{sec:slosh}).
+    \item \textbf{Micro-Test 3 (motion on the robot):} \linelabel{ln:mt3}the odometry is calibrated against a tape measure and the gyroscope at rest, and the latency of the Wi-Fi loop is logged; the spill test weighs the cup before and after 10 runs.
+    \item \textbf{Micro-Test 4 (arrivals):} \linelabel{ln:vision}the robot runs continuous A$\to$B$\to$A cycles without manual repositioning, and the overhead vision system of Section~\ref{sec:vision} records each arrival; the radial error is reported for all arrivals and decomposed along and across the path, with its mean, standard deviation (SD), median, and root-mean-square (RMS) value.\linelabel{ln:vision-end}
+    \item \textbf{Time study:} \linelabel{ln:mt4}in the cafeteria, the time from order ready to pickup is measured for at least 20 orders of the manual service, the baseline of objective~2 and FR-05.\linelabel{ln:mt-end}
+\end{enumerate}
+
+\subsection{Kinematic and Error Modeling}
+\label{sec:kinematics}
+
+\subsubsection{Differential-Drive Kinematics}
+\label{sec:diffdrive}
+\linelabel{ln:km-param}The model follows the course notation~\cite{lizarraga2026kin}: $\dot q_2$ and $\dot q_3$ are the right and left wheel rates ($\omega_R \equiv \dot q_2$ and $\omega_L \equiv \dot q_3$ in~\cite{siegwart2011}), $q_1$ is the heading, $\rho = 0.034$\,m is the wheel radius, and $L \equiv \|r_{1,2}\| + \|r_{1,3}\| = 0.1663$\,m is the track width from the datasheet drawing~\cite{oak9datasheet}. The velocity of the axle midpoint $o_1$ and the heading rate are
+\begin{equation}
+v_1 = \frac{\rho(\dot q_2 + \dot q_3)}{2}, \qquad \dot q_1 = \frac{\rho(\dot q_2 - \dot q_3)}{L}.
+\label{eq:diffdrive}
+\end{equation}
+\linelabel{ln:km-o5}For a point $o_i$ on the longitudinal axis at a distance $d_i$ ahead of $o_1$, the velocity and the acceleration in the body frame are
+\begin{equation}
+\mathbf{v}_i = \begin{bmatrix} v_1 \\ d_i\,\dot q_1 \end{bmatrix}, \qquad
+\mathbf{a}_i = \begin{bmatrix} \dot v_1 - d_i\,\dot q_1^{2} \\ v_1\,\dot q_1 + d_i\,\ddot q_1 \end{bmatrix}.
+\label{eq:point}
+\end{equation}
+The control point $o_5$ lies at $d_5 = \|r_{1,5}\| = 0.100$\,m, where the map from the wheel rates to $\dot{\mathbf p}_5$ is invertible (Section~\ref{sec:control}). The cup is centered over $o_1$, so its acceleration is $\mathbf{a}_\mathrm{cup} = [\dot v_1,\ v_1 \dot q_1]^\top$. \linelabel{ln:km-turn}By~\eqref{eq:diffdrive}, the centripetal term is $v_1 \dot q_1 = \rho^2(\dot q_2^2 - \dot q_3^2)/(2L)$; with the wheel-rate limit $\omega_{\max}$ of Section~\ref{sec:profile}, it is bounded by $\rho^2\omega_{\max}^2/(2L) = 0.031$\,m/s$^2$ (one wheel at $\omega_{\max}$, the other stopped), so on any route turns add at most a tenth of the longitudinal limit at the cup.\linelabel{ln:km-end}
+
+\subsubsection{Velocity Profile and Controller Gain}
+\label{sec:profile}
+\linelabel{ln:trap}The wheel commands are limited to $\omega_{\max} = 3$\,rad/s ($v_{\max} = \rho\,\omega_{\max} = 0.102$\,m/s) and to an acceleration of 10\,rad/s$^2$ per wheel ($a_{\max} = 0.34$\,m/s$^2$). On a straight segment, the acceleration phase lasts and covers
+\begin{equation}
+t_1 = \frac{v_{\max}}{a_{\max}} = 0.30\,\text{s}, \qquad d_1 = \frac{v_{\max}^2}{2\,a_{\max}} = 15.3\,\text{mm}.
+\label{eq:ramp}
+\end{equation}
+\linelabel{ln:kp}Near the target, the proportional law of Section~\ref{sec:control} decays the speed exponentially from the error $v_{\max}/K_p$, with a deceleration step of $K_p v_{\max}$. For the 1.2\,m between A and B, $K_p = 0.5$, 1, and 2\,s$^{-1}$ give arrival times of 15.95, 13.24, and 12.23\,s and steps of 0.05, 0.10, and 0.20\,m/s$^2$ in the kinematic model. $K_p = 1$\,s$^{-1}$ was kept because the physical loop is sampled over Wi-Fi, and its convergence is monotonic only if $K_p T \le 1$ for a sampling interval $T$ (Section~\ref{sec:control}): halving the gain costs 2.7\,s per delivery, and doubling it halves the tolerated interval.\linelabel{ln:trap-end}
+
+\subsubsection{Spill and Tip-Over Bounds}
+\label{sec:slosh}
+\linelabel{ln:spill}Under a constant horizontal acceleration $a$, the free surface of the liquid tilts by $\tan\theta = a/g$, so it reaches the rim of a cup with free height $h_f$ and surface radius $R$ when
+\begin{equation}
+a_\mathrm{spill} \approx \frac{g\,h_f}{R} = \frac{9.81 \times 18}{38} \approx 4.6\,\text{m/s}^2,
+\label{eq:spill}
+\end{equation}
+with $h_f = 18$\,mm and $R = 38$\,mm for the 355\,g cup of coffee. This quasi-static value ignores sloshing~\cite{mayer2012}. \linelabel{ln:slosh-dyn}For the equivalent pendulum of~\cite{hamaguchi2005}, the first mode of a cylindrical container with liquid depth $h$ has
+\begin{equation}
+\omega_1^2 = \frac{g\,\xi_{11}}{R}\tanh\!\left(\frac{\xi_{11} h}{R}\right), \qquad \xi_{11} = 1.841,
+\label{eq:slosh}
+\end{equation}
+which, for the liquid depth $h = 99$\,mm of the 355\,g cup, gives $f_1 = 3.46$\,Hz and $T_1 = 0.29$\,s; $f_1$ stays within 3.4--3.5\,Hz for any depth above 40\,mm. The rate limiter applies acceleration steps (unbounded jerk), and an undamped mode driven by a step reaches twice the quasi-static tilt: driven by the profile of Section~\ref{sec:profile}, the linear pendulum reaches an equivalent acceleration of 0.68\,m/s$^2$, so the margin to~\eqref{eq:spill} is about 6.8 (4.6 at the 0.5\,m/s$^2$ bound of NFR-02). The 0.30\,s ramp is close to $T_1$, which cancels most of the residual oscillation (26\,\% of the step), but $R$ changes with the fill level of a tapered cup. A quintic (S-curve) ramp of $2T_1 = 0.58$\,s bounds the jerk at 1.8\,m/s$^3$, lowers the peak to 0.44\,m/s$^2$ (margin of about 10), and adds 0.14\,s to the 1.2\,m run.\linelabel{ln:slosh-end}
+
+\linelabel{ln:tip}The robot tips over when $a > g\,x_b/h_\mathrm{COM}$, with $h_\mathrm{COM}$ the height of the center of mass and $x_b$ its horizontal distance to the tipping edge. The robot has two ball transfers, verified on the robot, at $\pm 60$\,mm from the axle in the CAD model, and the center of mass lies over the axle (within 0.1\,mm), so in braking and in acceleration the tipping edge is a ball-transfer contact, $x_b = 0.060$\,m; with $h_\mathrm{COM} = 91.4$\,mm (Section~\ref{sec:mech}), tipping requires 6.4\,m/s$^2$.\linelabel{ln:tip-end}
+
+\subsubsection{Load-Cell Resolution and Error Estimation}
+\label{sec:resolution}
+\linelabel{ln:res}The resolution of the weighing chain is set by the sensitivity $S$ of the cell, not by the 24 bits of the ADC. With gain 128, the HX711 converts $\pm 0.5\,\mathrm{AVDD}/128$ with an input noise of 50\,nV rms at the 10\,SPS of the module~\cite{hx711datasheet}; since the cell is excited with the same AVDD, the conversion is ratiometric, and the mass per count $k$ and the noise-limited resolution $\sigma_m$ are
+\begin{equation}
+k = \frac{m_{\max}}{S \cdot 128 \cdot 2^{24}}, \qquad \sigma_m \approx \frac{m_{\max}\, v_n}{S\, E},
+\label{eq:resolution}
+\end{equation}
+where $m_{\max}$ is the capacity of the cell, $E$ the excitation voltage, and $v_n$ the input noise. For $m_{\max} = 1$\,kg and $S = 1.0 \pm 0.15$\,mV/V~\cite{unit_loadcell}, $k \approx 4.7 \times 10^{-4}$\,g and $\sigma_m \approx 0.01$\,g rms with $E \approx 4$--5\,V; with the factor measured on the bench (1007.83 counts/g), $k \approx 1.0 \times 10^{-3}$\,g and $\sigma_m \approx 0.02$\,g, below the 0.1\,g with which the firmware reports the mass. The cell is less accurate: the TAL220 datasheet that the vendor gives for the kit specifies a combined error and a 3\,min creep of $\pm 0.05$\,\%FS each~\cite{tal220datasheet}, about $\pm 0.5$\,g for 1\,kg. \linelabel{ln:res-target}The portion tolerance of FR-03, $\delta = 10$\,g (about 3\,\% of the nominal mass), requires a measurement error of at most $\delta/4 = 2.5$\,g, so that a flag reflects the portion rather than the sensor; Micro-Test 1 checks this target, including the drift under a hot cup.\linelabel{ln:res-end}
+
+\subsection{Risk Analysis and Mitigation Matrix}
+\label{sec:risk}
+\linelabel{ln:risk}The risks of Table~\ref{tab:risk_matrix} were updated with those found during the integration and with the failure mode and effects analysis (FMEA) of the robot, which rates 39 failure modes and is kept in the logbook; each mitigation is tied to a test.
+
+\begin{table}[!t]
+\caption{Technical Risk Assessment and Mitigation Matrix}
+\label{tab:risk_matrix}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{1.0cm}>{\raggedright\arraybackslash}p{5.1cm}@{}}
+\toprule
+\textbf{Risk} & \textbf{Impact / Prob.} & \textbf{Mitigation (test)} \\
+\midrule
+Spillage in transit & High / Med. & $a_{\max} = 0.34$\,m/s$^2$; recessed holder; S-curve ramp (spill test) \\
+False placement or removal & High / Low & Moving average, hysteresis, steady readings (Micro-Test 1) \\
+Collision with an obstacle & High / Med. & Stop state of the state machine; fixed routes (runs on the robot) \\
+Wi-Fi link of the robot lost & High / Med. & Wheels stopped after 1\,s; error state after 30\,s (protocol test) \\
+Bluetooth link lost; event latency & Med. / Med. & No dispatch without a valid adapter state; times assigned on reception (I2) \\
+Pack below 7\,V (LM2596 out of regulation) & Med. / Med. & Pack voltage reported to A0; recharge threshold (Micro-Test 1) \\
+Thermal drift of the cell & Med. / Med. & Tare before each order; 3\,min hot-cup test (Micro-Test 1) \\
+Open-loop drift of the odometry & High / High & Outer position loop with the camera; scale correction of the odometry (Micro-Test 4) \\
+Camera parallax and floor registration & Med. / Med. & Tag plane chosen by tag size; floor registered in every frame (3.52\,mm RMS) \\
+Tip-over & High / Low & Two ball transfers; tipping at 6.4 against 0.34\,m/s$^2$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=================================================================
+% SECTION III: DESIGN AND IMPLEMENTATION
+%=================================================================
+\section{Design and Implementation of the Technological Solution}
+\label{sec:design}
+
+\linelabel{ln:incr}The integration follows four increments: minimum function (I1), robustness (I2), performance (I3), and communication (I4). Table~\ref{tab:status} gives the state of each subsystem, so that the text below distinguishes what is designed (D), built (B), and tested (T).
+
+\begin{table}[!t]
+\caption{Integration Status per Subsystem and Increment}
+\label{tab:status}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.3cm}cccc>{\raggedright\arraybackslash}p{3.45cm}@{}}
+\toprule
+\textbf{Subsystem} & \textbf{I1} & \textbf{I2} & \textbf{I3} & \textbf{I4} & \textbf{Evidence} \\
+\midrule
+Mechanical adapter & B & -- & -- & -- & Printed parts, with the extension ring \\
+Weighing chain and Bluetooth (cell, HX711, Nano, HC-05) & T & T & D & T & Calibrated; $\sigma_m = 0.07$\,g; 30/30 placements and removals \\
+Adapter power & D & D & -- & -- & Schematic (Fig.~\ref{fig:schematic}) \\
+OAK9 motion control & T & T & T & T & Odometry calibration; latency emulation; 39 arrivals measured \\
+Delivery state machine & T & T & -- & T & Simulated robot; 7 orders on the robot, no return completed \\
+Web platform & B & -- & -- & B & Orders sent to the state machine; adapter readings received \\
+Overhead camera & T & T & T & -- & Intrinsic (0.456\,px) and floor (3.52\,mm) calibration; 39 arrivals \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Mechanical Design}
+\label{sec:mech}
+\linelabel{ln:des-mech}Fig.~\ref{fig:mech}(a) shows the exploded view of the adapter, with the item numbers of Table~\ref{tab:bom_table}. The cup (18) sits in the cup holder (5), fastened to the scale platform base (3) on the free end of the bar load cell (15); the fixed end of the cell rests on the spacer (4) on the enclosure lid (2), which holds the switch (16), and the enclosure body (1), joined to the lid by the extension ring (20), houses the electronics and the battery holder (12). The parts are joined with M3 screws (7--11) and heat-set inserts (6). The adapter fixes to the $\varnothing$100\,mm, four-M3 pattern of the OAK9~\cite{oak9datasheet}, with the cup axis over $o_1$ (Fig.~\ref{fig:mech}(c)).
+
+\linelabel{ln:des-dim}Fig.~\ref{fig:mech}(b) gives the main dimensions of the version modeled in Webots, from its CAD model; they do not include the extension ring (20), added afterwards, which raises the lid, the holder, and the cup. The adapter is 130\,mm in diameter and 137.6\,mm high and seats on the chassis, 89.0\,mm above the floor. The holder is a tapered sleeve 74\,mm deep whose inner diameter grows from 62 to 78\,mm, about 4\,mm more than the cup over most of its depth (58\,mm base, 80\,mm rim, 117\,mm high), so the rim is 270\,mm above the floor. Taking the 355\,g of the cup with coffee as liquid, which is conservative, the coffee fills 99\,mm and leaves $h_f = 18$\,mm to the rim, with a surface radius $R = 38$\,mm. The adapter weighs 200\,g (scale), and the cup with coffee raises the center of mass of the robot from 59.9 to 91.4\,mm.\linelabel{ln:des-mech-end}
+
+\begin{figure}[!t]
+\centering
+\begin{minipage}[b]{0.56\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/adapter_exploded_view}\\[1pt]
+{\footnotesize (a)}
+\end{minipage}\hfill
+\begin{minipage}[b]{0.42\linewidth}\centering
+\begin{tikzpicture}[x=0.17mm, y=0.17mm, font=\tiny,
+  dim/.style={{Latex[length=0.9mm]}-{Latex[length=0.9mm]}, thin},
+  ext/.style={very thin, gray}]
+% adapter body (simplified section), seat line, and holder sleeve
+\fill[gray!15] (-65,0) rectangle (65,137.6);
+\fill[white] (-31,63.5) -- (-39,137.6) -- (39,137.6) -- (31,63.5) -- cycle;
+\draw (-65,0) rectangle (65,137.6);
+\draw[thick] (-72,0) -- (72,0);
+\draw (-31,63.5) -- (-39,137.6) (31,63.5) -- (39,137.6) (-31,63.5) -- (31,63.5);
+% coffee and cup
+\fill[brown!35] (-29,63.5) -- (-38.3,162.6) -- (38.3,162.6) -- (29,63.5) -- cycle;
+\draw[semithick] (-40,180.6) -- (-29,63.5) -- (29,63.5) -- (40,180.6);
+% dimensions
+\draw[ext] (-66,137.6) -- (-82,137.6);
+\draw[dim] (-78,0) -- node[above, rotate=90, inner sep=1pt]{137.6} (-78,137.6);
+\draw[ext] (-65,-2) -- (-65,-22) (65,-2) -- (65,-22);
+\draw[dim] (-65,-18) -- node[below, inner sep=1pt]{$\varnothing$130} (65,-18);
+\draw[ext] (-40,182) -- (-40,198) (40,182) -- (40,198);
+\draw[dim] (-40,194) -- node[above, inner sep=1pt]{$\varnothing$80} (40,194);
+\draw[ext] (40,180.6) -- (100,180.6) (38.3,162.6) -- (54,162.6) (29,63.5) -- (100,63.5);
+\draw[dim] (50,162.6) -- (50,180.6) node[right, pos=0.3, inner sep=1pt]{$h_f$\,=\,18};
+\draw[dim] (50,63.5) -- node[below, rotate=90, inner sep=1pt]{$h$\,=\,99} (50,162.6);
+\draw[dim] (96,63.5) -- node[below, rotate=90, inner sep=1pt]{117} (96,180.6);
+\end{tikzpicture}\\[1pt]
+{\footnotesize (b)}\\[5pt]
+\includegraphics[height=1.5in]{figures/prototype_photo}\\[1pt]
+{\footnotesize (c)}
+\end{minipage}
+\caption{(a) Exploded view of the delivery adapter, exported from SolidWorks; the item numbers correspond to Table~\ref{tab:bom_table}. (b) Simplified section of the CAD model without the extension ring, with the main dimensions in millimeters: the holder narrows from 78 to 62\,mm, and $h$ and $h_f$ are the liquid depth and the free height for 355\,g. (c) Physical prototype: the printed adapter, with a paper cup, on the OAK9.}
+\label{fig:mech}
+\end{figure}
+
+\subsection{Electronics}
+\label{sec:elec}
+\linelabel{ln:des-elec}Fig.~\ref{fig:schematic} shows the schematic of the adapter. Two 18650 cells in series feed the LM2596 through the rocker switch, and the regulator, set to 5.0\,V, feeds the Nano, the HX711, and the HC-05. The HX711 works at its fixed rate of 10\,SPS and connects DOUT and PD\_SCK to D3 and D2. The HC-05 uses SoftwareSerial on D10 and D11, which leaves D0 and D1 free for the USB port: its TXD goes to D10, and D11 reaches its RXD through the divider $R_1 = 1$\,k$\Omega$, $R_2 = 2$\,k$\Omega$, which lowers the 5\,V logic level of the Nano to 3.3\,V.\linelabel{ln:des-elec-end}
+
+\linelabel{ln:des-vbat}The divider $R_3$--$R_4$ is designed with two 10\,k$\Omega$ resistors, so that it halves the pack voltage, at most 8.4\,V, for the analog input A0 and draws 0.42\,mA from the pack; it is not assembled yet (Table~\ref{tab:status}).\linelabel{ln:des-vbat-end}
+
+\begin{figure}[!t]
+\centering
+\begin{circuitikz}[scale=0.65, transform shape, font=\footnotesize]
+\ctikzset{bipoles/length=0.95cm}
+\draw (0.9,2.0) rectangle (2.5,4.0); \node[font=\footnotesize\bfseries] at (1.7,3.72) {HX711};
+\draw (4.2,2.0) rectangle (6.4,4.0); \node[font=\footnotesize\bfseries] at (5.3,3.72) {Nano};
+\draw (8.6,2.0) rectangle (10.2,4.0); \node[font=\footnotesize\bfseries] at (9.4,3.72) {HC-05};
+\begin{scope}[font=\scriptsize, inner sep=1.5pt]
+\node[anchor=east] at (2.5,3.2) {DT}; \node[anchor=east] at (2.5,2.6) {SCK};
+\node[anchor=west, align=left] at (0.9,2.9) {E$\pm$\\A$\pm$};
+\node[anchor=south] at (1.3,2.0) {VCC}; \node[anchor=south] at (2.1,2.0) {GND};
+\node[anchor=west] at (4.2,3.2) {D3}; \node[anchor=west] at (4.2,2.6) {D2};
+\node[anchor=east] at (6.4,3.2) {D10 (RX)}; \node[anchor=east] at (6.4,2.6) {D11 (TX)};
+\node[anchor=south] at (4.7,2.0) {5V}; \node[anchor=south] at (5.3,2.0) {GND}; \node[anchor=south] at (5.9,2.0) {A0};
+\node[anchor=west] at (8.6,3.2) {TXD}; \node[anchor=west] at (8.6,2.6) {RXD};
+\node[anchor=south] at (9.0,2.0) {VCC}; \node[anchor=south] at (9.8,2.0) {GND};
+\end{scope}
+\draw (0.9,2.9) -- (0.5,2.9) node[left, align=right, font=\scriptsize]{load\\cell};
+\draw (2.5,3.2) -- (4.2,3.2);
+\draw (2.5,2.6) -- (4.2,2.6);
+\draw (6.4,3.2) -- (8.6,3.2);
+\draw (6.4,2.6) to[R, l=$R_1$] (7.9,2.6) -- (8.6,2.6);
+\draw (7.9,2.6) to[R, l=$R_2$, *-] (7.9,1.2) node[ground]{};
+\draw (1.3,2.0) -- (1.3,1.6) node[below, font=\scriptsize]{+5\,V};
+\draw (2.1,2.0) -- (2.1,1.7) node[ground]{};
+\draw (4.7,2.0) -- (4.7,1.6) node[below, font=\scriptsize]{+5\,V};
+\draw (5.3,2.0) -- (5.3,1.7) node[ground]{};
+\draw (5.9,2.0) -- (5.9,1.6) node[below, font=\scriptsize]{$V_\mathrm{A0}$};
+\draw (9.0,2.0) -- (9.0,1.6) node[below, font=\scriptsize]{+5\,V};
+\draw (9.8,2.0) -- (9.8,1.7) node[ground]{};
+\draw (0.3,-1.3) node[ground]{} to[battery1, l={2S, 7.4\,V}] (0.3,0.3) to[spst, l=S] (1.9,0.3) coordinate (vb);
+\draw (vb) -- (3.0,0.3);
+\draw (3.0,-0.25) rectangle (4.6,0.85); \node[font=\scriptsize] at (3.8,0.3) {LM2596};
+\draw (3.8,-0.25) -- (3.8,-0.45) node[ground]{};
+\draw (4.6,0.3) -- (5.0,0.3) node[right, font=\scriptsize]{+5\,V};
+\draw (vb) to[R, l_=$R_3$, *-] (1.9,-0.95) coordinate (va);
+\draw (va) to[R, l_=$R_4$, *-] (1.9,-2.2) node[ground]{};
+\draw (va) -- (2.6,-0.95) node[right, font=\scriptsize]{$V_\mathrm{A0}$};
+\end{circuitikz}
+\caption{Schematic of the delivery adapter; labels with the same name are connected. $R_1 = 1$\,k$\Omega$ and $R_2 = 2$\,k$\Omega$; $R_3 = R_4 = 10$\,k$\Omega$ are designed but not yet assembled.}
+\label{fig:schematic}
+\end{figure}
+
+\subsection{Firmware and Detection Logic}
+\label{sec:firmware}
+\linelabel{ln:des-fw}In Increment~1, the firmware of the Nano tares the empty holder at start-up with the average of 15 readings, averages three readings of the HX711, converts them to grams with the calibration factor obtained with known masses ($-1007.83$ counts/g), and sends the mass with one decimal over Bluetooth after a 0.3\,s pause, every 0.46\,s (median of the bench log). The logic of the next increment is designed as follows: a moving average of $n = 10$ samples gives $\bar m_k$, and the state of the holder follows a rule with hysteresis,
+\begin{equation}
+s_k = \begin{cases} 1, & \bar m_k \ge m_\mathrm{on} = 150\,\text{g},\\ 0, & \bar m_k < m_\mathrm{off} = 50\,\text{g},\\ s_{k-1}, & \text{otherwise},\end{cases}
+\label{eq:hysteresis}
+\end{equation}
+whose 100\,g gap keeps vibration from toggling the state; FR-01 and FR-02 use the same thresholds. This rule replaces the removal flag of the current firmware (a mass below $-50$\,g), which fires only if the tare was taken with the cup on, the false-removal mode of the FMEA.
+
+\linelabel{ln:des-portion}The designed portion check uses the stable mass at A, $m_A$, taken when the standard deviation of the last $n$ samples is below $3\sigma_m$. The nominal mass of beverage $j$ is $m_{\mathrm{nom},j} = m_\mathrm{cup} + m_j$, where $m_\mathrm{cup}$ is the measured tare of the cup and lid and $m_j$ the nominal portion of the beverage, so that the tare is not mixed with the portion. If $|m_A - m_{\mathrm{nom},j}| \le \delta = 10$\,g, the portion is accepted; otherwise, the order is still delivered, and the deviation is logged for the administrator.
+
+\linelabel{ln:des-loss}At B, the stable mass before pickup, $m_B$, and the residual mass after pickup, $m_\mathrm{res}$, give the mass lost in transit, $\Delta m = (m_A - m_B) + m_\mathrm{res}$: the first term is liquid that left the holder, and the second is liquid that stayed in it. A delivery with $\Delta m > 5$\,g is then reported as spilled; since the drift of the cell under a hot cup affects this threshold, the design takes the tare before each order, and Micro-Test 1 measures the drift.\linelabel{ln:des-fw-end}
+
+\subsection{Delivery State Machine and Message Contracts}
+\label{sec:fsm}
+\linelabel{ln:fsm}The delivery logic is a state machine that runs on the central computer in a 20\,Hz cycle and accepts one state-changing command per cycle. Fig.~\ref{fig:fsm} shows its states, and Table~\ref{tab:fsm} lists its transitions; each arrow is a branch of the code. Failures are states: obstacles, a pause, a lost Wi-Fi link, or a stall lead to STOPPED, which stops the wheels, and segment errors lead to ERROR, from which the robot leaves only after it is placed at the base and reset. The backend is a TCP client of the state machine, and Table~\ref{tab:messages} lists the contracts between the subsystems. The adapter events close the loop: the backend sends the dispatch command after the placement event and the portion check, and the pickup command after the removal event at B.\linelabel{ln:fsm-end}
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Latex[length=1.5mm]},
+  st/.style={draw, rounded corners=3pt, fill=blue!6, minimum width=1.45cm, minimum height=6mm, align=center, inner sep=1.5pt},
+  bad/.style={st, fill=red!8},
+  lab/.style={font=\tiny, fill=white, inner sep=0.8pt}]
+\node[st] (init) at (0,0) {INIT};
+\node[st] (wait) at (2.15,0) {WAIT\_ORDER};
+\node[st] (go)   at (4.55,0) {TO\_TABLE};
+\node[st] (at)   at (6.85,0) {AT\_TABLE};
+\node[bad] (err)  at (0,-1.3) {ERROR};
+\node[bad] (stop) at (2.15,-1.3) {STOPPED};
+\node[st] (ret)  at (4.55,-1.3) {RETURN};
+\draw[->] (init) -- node[lab, above=1pt]{1} (wait);
+\draw[->] (wait) -- node[lab, above=1pt]{2} (go);
+\draw[->] (go) -- node[lab, above=1pt]{3} (at);
+\draw[->] (at) |- node[lab, pos=0.25, right=1pt]{4} (ret);
+\draw[->] (go) -- node[lab, right=1pt]{5} (ret);
+\draw[->] (ret.north west) -- node[lab, pos=0.45, above left=0pt]{6} (wait.south east);
+\draw[->] ([yshift=1.2mm]ret.west) -- node[lab, above=1pt]{7} ([yshift=1.2mm]stop.east);
+\draw[->, dashed] ([yshift=-1.2mm]stop.east) -- node[lab, below=1pt]{8} ([yshift=-1.2mm]ret.west);
+\draw[->] (stop) -- node[lab, above=1pt]{9} (err);
+\draw[->] (ret.south) -- ++(0,-0.35) -| node[lab, pos=0.25, below=1pt]{10} (err.south);
+\draw[->] (err) -- node[lab, right=1pt]{11} (init);
+\draw[->] (init.south west) to[bend right=35] node[lab, left=1pt]{12} (err.north west);
+\end{tikzpicture}
+\caption{Delivery state machine on the central computer. Transitions 7, 8, and 10 also apply to TO\_TABLE; Table~\ref{tab:fsm} defines every transition.}
+\label{fig:fsm}
+\end{figure}
+
+\begin{table}[!t]
+\caption{Transitions of the Delivery State Machine}
+\label{tab:fsm}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}c>{\raggedright\arraybackslash}p{2.05cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{2.65cm}@{}}
+\toprule
+\textbf{\#} & \textbf{From $\to$ to} & \textbf{Event or condition} & \textbf{Action} \\
+\midrule
+1 & INIT $\to$ WAIT\_ORDER & Link, encoders, and pose reset verified & Report ready \\
+2 & WAIT\_ORDER $\to$ TO\_TABLE & Dispatch to table $n$, robot at the base (5\,cm, 5$^\circ$) & Start the segments of table $n$ \\
+3 & TO\_TABLE $\to$ AT\_TABLE & Last segment completed & Arrival event; Delivered status \\
+4 & AT\_TABLE $\to$ RETURN & Pickup (removal at B) or delivery timeout & Route back; timeout logged \\
+5 & TO\_TABLE $\to$ RETURN & Cancel & Route back with the cup \\
+6 & RETURN $\to$ WAIT\_ORDER & Base reached & Trip closed \\
+7 & motion $\to$ STOPPED & Pause, obstacle, link lost $> 1$\,s, or stall & Stop the wheels \\
+8 & STOPPED $\to$ previous & Cause cleared (pause: resume) & Resume the segment \\
+9 & STOPPED $\to$ ERROR & Stopped $> 30$\,s (except pause) & Error event \\
+10 & motion $\to$ ERROR & Off tolerance after 2 retries, segment timeout, second stall, or pose jump & Stop; error code \\
+11 & ERROR $\to$ INIT & Reset with the robot at the base & Recalibrate; pose to zero \\
+12 & INIT $\to$ ERROR & Start-up checks failed & Error event \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[!t]
+\caption{Message Contracts Between the Subsystems}
+\label{tab:messages}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.5cm}>{\raggedright\arraybackslash}p{1.85cm}>{\raggedright\arraybackslash}p{5.15cm}@{}}
+\toprule
+\textbf{Link} & \textbf{Format} & \textbf{Content} \\
+\midrule
+Nano $\to$ central computer & Bluetooth (SoftwareSerial, 9600\,baud), one text line per reading & \texttt{PESO:<g>} with one decimal about every 0.5\,s; \texttt{ROBOCOFFE\_\allowbreak READY} at start-up; the central computer adds the time \\
+Central computer $\to$ backend & HTTP POST, JavaScript Object Notation (JSON) & Adapter event (placed, removed), \texttt{order\_id}, \texttt{table\_id}, $m_A$, $e$, $\Delta m$, time \\
+Backend $\to$ state machine & TCP text line with an increasing \texttt{id} & Dispatch to table $n$, pickup, cancel, pause, resume, reset, status, ping; a repeated \texttt{id} returns the stored reply \\
+State machine $\to$ backend & TCP events & Transition (from, to, cause, pose), arrival, segment error ($e_x$, $e_y$, $e_\theta$), error code, 1\,Hz heartbeat \\
+State machine $\leftrightarrow$ OAK9 & Wi-Fi, \texttt{oak9lib} & Wheel-rate commands $\dot q_2$, $\dot q_3$; pose $(x_1, y_1, q_1)$ read back (nominal interval 0.04\,s) \\
+Backend $\leftrightarrow$ web clients & HTTP and WS & Order (\texttt{coffee\_id}, \texttt{table\_id}, \texttt{payment\_method}); status; tables; telemetry \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\linelabel{ln:des-web}The web platform serves three roles (Fig.~\ref{fig:web}): customer, administrator, and robot unit. The customer selects a beverage, chooses a table on a map, pays, and follows the order through the states Preparing, On the way, and Delivered on an order-status page, the notification channel of FR-05; the administrator views table occupancy, weight and quality charts, the robot status, and statistics. The front end of Fig.~\ref{fig:web} is a prototype with simulated data; the backend (FastAPI, PostgreSQL, and WebSocket) stores the orders, sends them to the state machine, and receives the readings of the adapter (Table~\ref{tab:messages}), and the detection of the pickup from the mass is designed.\linelabel{ln:des-web-end}
+
+\begin{figure*}[!t]
+\centering
+\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}%
+\begin{minipage}[b]{1.70in}\centering
+\fbox{\includegraphics[height=1.35in]{figures/web_roles}}\\[1pt]
+{\footnotesize (a)}
+\end{minipage}\hspace{0.18in}%
+\begin{minipage}[b]{3.11in}\centering
+\fbox{\includegraphics[height=1.35in]{figures/web_admin}}\\[1pt]
+{\footnotesize (b)}
+\end{minipage}
+\caption{Prototype of the web front end; all the values shown are simulated. (a) Role selection for the customer, the administrator, and the robot unit. (b) Control center of the administrator, with cards for the tables, the weight and quality of the coffee, the status of the robot unit, finance, production statistics, and a dedicated view of the robot.}
+\label{fig:web}
+\end{figure*}
+
+\subsection{Motion Control}
+\label{sec:control}
+\linelabel{ln:des-ctrl}The controller follows the resolved-rate scheme~\cite{whitney1969}: the wheel rates are obtained by inverting the kinematic Jacobian, so the motion is specified directly for the point $o_5$. With $k = \rho\,\|r_{1,5}\|/L$, $c_1 = \cos q_1$, and $s_1 = \sin q_1$,
+\begin{equation}
+\dot{\mathbf p}_5 = M(q_1)\begin{bmatrix}\dot q_2\\ \dot q_3\end{bmatrix}, \;
+M = \begin{bmatrix} \frac{\rho}{2}c_1 - k s_1 & \frac{\rho}{2}c_1 + k s_1\\ \frac{\rho}{2}s_1 + k c_1 & \frac{\rho}{2}s_1 - k c_1 \end{bmatrix},
+\label{eq:jacobian}
+\end{equation}
+and $\det M = -\rho^2 \|r_{1,5}\|/L$ does not depend on $q_1$, so $M$ is invertible for every heading whenever $\|r_{1,5}\| \neq 0$; a model written at $o_1$ would be singular~\cite{siciliano2009}. Algorithm~\ref{alg:control} gives one cycle of the loop: for a target $\mathbf p_d$, $\mathbf v_\mathrm{ref} = K\,(\mathbf p_d - \hat{\mathbf p}_5)$, and without saturation the error decays as $\dot{\mathbf e} = -K\,\mathbf e$.
+
+\linelabel{ln:des-lat}On the physical robot, the loop is closed over Wi-Fi through \texttt{oak9lib}: the ESP32 firmware closes a velocity loop per wheel and estimates the pose from the encoders and the gyroscope~\cite{borenstein1996gyro}. Its sampling interval $T_k$ varies, and the sampled loop $e_{k+1} = (1 - K T_k)\,e_k$ overshoots when $K T_k > 1$. The gain is therefore limited by the worst and the filtered intervals, $T_{\max}$ and $\bar T$, and the wheels are stopped when one interval exceeds 0.5\,s (Algorithm~\ref{alg:control}).\linelabel{ln:des-ctrl-end}
+
+\begin{algorithm}[!t]
+\caption{One Cycle of the Motion Controller}
+\label{alg:control}
+\begin{algorithmic}[1]
+\Require target $\mathbf p_d$; gain $K_p$; limits $\omega_{\max}$, $\alpha_{\max} = 10$\,rad/s$^2$; tolerance $\varepsilon = 10$\,mm
+\State $(\hat x_1, \hat y_1, \hat q_1) \gets$ pose read from the firmware; $T_k \gets$ time since the last pose
+\State \textbf{if} $T_k > 0.5$\,s \textbf{then} stop the wheels and \textbf{return}
+\State $\hat{\mathbf p}_5 \gets [\hat x_1 + d_5\cos\hat q_1,\ \hat y_1 + d_5\sin\hat q_1]^\top$; $\mathbf e \gets \mathbf p_d - \hat{\mathbf p}_5$
+\State \textbf{if} $\|\mathbf e\| < \varepsilon$ \textbf{then} stop the wheels and \textbf{return} arrived
+\State $K \gets \min(K_p,\ 1/T_{\max},\ 0.5/\bar T)$
+\State $\dot{\mathbf q} \gets M(\hat q_1)^{-1} K \mathbf e$ \Comment{Eq.~\eqref{eq:jacobian}}
+\State $\dot{\mathbf q} \gets \dot{\mathbf q}\,\min\!\left(1,\ \omega_{\max}/\|\dot{\mathbf q}\|_\infty\right)$
+\State limit each change of $\dot q_2, \dot q_3$ to $\alpha_{\max} T_k$; send $\dot q_2, \dot q_3$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Overhead Vision Localization}
+\label{sec:vision}
+\linelabel{ln:vis}To measure the pose that the robot actually reaches, independently of its odometry, an overhead vision system was installed over the test area (Fig.~\ref{fig:arena}). A USB camera ($1920 \times 1080$\,px at 30~frames/s, with autofocus and auto-exposure locked) looks vertically down from 1940\,mm above the floor. The floor frame is the $1800 \times 1200$\,mm area of $3 \times 2$ tiles, with its origin at one corner and $+X$ along the long side; six ArUco markers~\cite{garrido2014} (dictionary \texttt{DICT\_4X4\_50}, IDs 30--35, 150\,mm), placed 100\,mm inside the perimeter at the corners and at the midpoints of the long sides, give the camera--floor transformation in every frame, so that an accidental movement of the mount is compensated.\linelabel{ln:vis-a}
+
+\linelabel{ln:vis-b}The robot carries ArUco ID~40, either a 60\,mm tag on the robot, without the cup, or a 45\,mm tag on the cup at $z = 360$\,mm, used in all the runs, and the system selects the plane from the size of the detected tag. Projecting the tag onto the floor would cause a parallax error of about $r h / H$, with $r$ the distance from the optical axis, $h$ the height of the tag, and $H$ that of the camera, which reaches 167\,mm at the edge of the area for $h = 360$\,mm, more than three times the tolerance of FR-04. The position is therefore obtained by intersecting the back-projected rays of the four corners of the tag with the plane $z = h$, and the heading from the $+X$ axis of the tag, aligned with the forward direction of the robot. An arrival is recorded when the tag moves less than 2.0\,mm and turns less than 1.0$^\circ$ for 1.0\,s, and its pose is averaged over 30 frames.\linelabel{ln:vis-b-end}
+
+\linelabel{ln:vis-c}The intrinsic parameters were estimated with a ChArUco board ($7 \times 5$ squares of 32\,mm, inner markers of 24\,mm) by Zhang's method~\cite{zhang2000} as implemented in OpenCV, with sub-pixel corners, a five-coefficient distortion model, and rejection of the views with fewer than 12 corners or with a reprojection error above $\max(2\tilde e, 0.5\,\mathrm{px})$, where $\tilde e$ is the median error per view. The field of view, $69.3^\circ \times 42.4^\circ$, covers $2683 \times 1506$\,mm of floor, with 1.40\,mm/px on the floor and 1.14\,mm/px at the plane of the cup tag. With a 10:1 ratio between the 50\,mm tolerance of FR-04 and the measurement uncertainty, the system must locate the robot within $\pm 5$\,mm.\linelabel{ln:vis-end}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/overhead_arena_capture}
+\caption{Frame of the overhead camera during the physical runs (17 Nov.\ 2026), with the robot stopped at A: the $1800 \times 1200$\,mm area (blue), three of the floor markers ($z = 0$), the 150\,mm circles of stations A and B, and the pose of ArUco ID~40 on the cup ($z = 360$\,mm).}
+\label{fig:arena}
+\end{figure}
+
+\subsection{Simulation Model and Integration Issues}
+\label{sec:simmodel}
+\linelabel{ln:des-sim}The Webots model went through two iterations: the first used the SolidWorks-to-URDF exporter, and the second a Unified Robot Description Format (URDF) file written from the stereolithography (STL) meshes and the mass properties of SolidWorks, both converted with urdf2webots 2025.0.0; the simulation step is 8\,ms. Table~\ref{tab:fails} lists the main failures in simulation and on the robot and the adjustments they caused; the track width was the only parameter with conflicting sources, and the datasheet value was adopted.\linelabel{ln:des-sim-end}
+
+\begin{table}[!t]
+\caption{Integration Failures and Adjustments (Webots Model, Then Physical Robot)}
+\label{tab:fails}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.75cm}>{\raggedright\arraybackslash}p{2.45cm}>{\raggedright\arraybackslash}p{3.25cm}@{}}
+\toprule
+\textbf{Failure} & \textbf{Consequence} & \textbf{Adjustment} \\
+\midrule
+Left-wheel axis mirrored ($-y$); full STL meshes as collisions & Robot spun when commanded straight; wheels rolled intermittently & Frames rebuilt, both axes $+y$; cylinder wheels and sphere casters \\
+Masses from a uniform density; adapter as one solid & Model twice the measured 1.096\,kg; adapter center of mass too low & Masses from a scale; adapter (200\,g) and cup (355\,g) combined \\
+$L$: 173.0 (CAD), 166.3 (datasheet), 165.9\,mm (library) & Kinematic error & Datasheet value (166.3\,mm) \\
+\midrule
+Resolution set to 1336 counts/rev & Targets overshot by 48\,\% & Calibrated to 905 counts/rev (Section~\ref{sec:physres}) \\
+Encoders reset after setting the pose & Old counts injected into the pose & Pose read back; run aborted if not zero \\
+Wi-Fi sampling intervals up to 4.0\,s & $K_p T = 4$; robot overshot B & Gain limited by the interval (Alg.~\ref{alg:control}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=================================================================
+% SECTION IV: RESULTS
+%=================================================================
+\section{Results}
+\label{sec:results}
+
+\subsection{Simulation Results (Micro-Test 2)}
+\label{sec:simres}
+\linelabel{ln:res-sim}Both scenarios used the same robot, controller, straight route ($o_5$ from A $=(0,0)$ to B $=(1,0)$\,m), and parameters; only the payload changed, and each is a single deterministic run. Fig.~\ref{fig:simres} shows the true position of $o_5$ and the magnitude of the horizontal acceleration at the cup. In both cases, the robot reached B in 11.27\,s and stopped at the 10\,mm tolerance (final $x_5 = 0.990$\,m) with no lateral deviation, the odometric estimate stayed within 0.05\,mm of the ground truth, and the pitch stayed below 0.001$^\circ$. \linelabel{ln:res-check}The arrival time agrees with Section~\ref{sec:profile}: 0.30\,s of acceleration, 8.65\,s of cruise, and 2.32\,s of exponential approach add up to 11.28\,s. The peaks of 0.34\,m/s$^2$ come from the acceleration limit, and the step of 0.10\,m/s$^2$ near 9\,s is the start of the approach ($K_p v_{\max}$); all are below the 0.5\,m/s$^2$ of NFR-02.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{figures/simulation_results}
+\caption{Webots results of the 1\,m run with and without coffee: true position of $o_5$ against the open-loop kinematic model, and magnitude of the horizontal acceleration at the cup (braking shown as positive). The curves with and without coffee coincide.}
+\label{fig:simres}
+\end{figure}
+
+\linelabel{ln:res-model}\textit{Model against simulation.} The open-loop integration of the kinematic model ended at 1.005\,m, 15\,mm ahead of the simulated robot: the $d_1 = 15.3$\,mm of the ramp~\eqref{eq:ramp}, since the model assumes instantaneous wheels.
+
+\linelabel{ln:res-payload}\textit{Effect of the coffee.} In the rigid-body simulation, the payload did not change the trajectory, because the law is kinematic and commands the same wheel rates regardless of mass, and the four rigid supports kept the pitch below 0.001$^\circ$; the coffee only lowered the quasi-static tip-over acceleration from about 9.8 to 6.4\,m/s$^2$. \linelabel{ln:res-limits}The model has no wheel slip, encoder noise, or torque limit, so the agreement of the odometry and the absence of a payload effect are properties of the model; on the robot, a load of 0.555\,kg on 1.096\,kg (+51\,\%) will change the reachable acceleration and the slip.
+
+\linelabel{ln:res-sweep}\textit{Acceleration sweep (limit test).} With wheel acceleration limits of 150 and 400\,rad/s$^2$, the peak cup acceleration reached 4.4--4.5\,m/s$^2$, close to the spill estimate of~\eqref{eq:spill}, while the pitch remained below 0.001$^\circ$. The wheel acceleration is therefore the main design variable in this model; the effect of the payload on the motors will be measured on the robot.\linelabel{ln:res-sweep-end}
+
+\subsection{Physical Tests}
+\label{sec:physres}
+\linelabel{ln:res-calib}\textit{Odometry calibration (Micro-Test 3).} Three independent tests (Table~\ref{tab:calib}) agree that the configured resolution of 1336 counts/rev, the library default, overestimated the real one by about 48\,\%, so the odometry under-reported the distance and the robot overshot every target by that proportion. With 905 counts/rev, the rescaled $L_\mathrm{eff} = 163.4$\,mm is within 2\,\% of the nominal 166.3\,mm, so the track width was kept, and the wheel asymmetry, the lateral deviation, and the drift of the gyroscope at rest show no significant differential error.\linelabel{ln:res-calib-end}
+
+\begin{table}[!t]
+\caption{Odometry Calibration of the Physical Robot (Configured Resolution: 1336 Counts/Rev)}
+\label{tab:calib}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Test} & \textbf{Measured} & \textbf{Real / odometry} \\
+\midrule
+One wheel revolution by hand (left / right) & 242.2$^\circ$ / 244.9$^\circ$ & 1.486 / 1.470 \\
+Straight line, tape against odometry & 575 vs.\ 389.5\,mm & 1.476 \\
+In-place rotation, $L_\mathrm{eff}$ (raw / rescaled) & 110.7 / 163.4\,mm & 1.476 \\
+Wheel asymmetry; lateral deviation & 0.2\,\%; 2\,mm in 575\,mm & -- \\
+Gyroscope drift at rest (30\,s) & 0.00$^\circ$/min & -- \\
+\midrule
+\multicolumn{3}{@{}l}{Resulting resolution: 905 counts/rev (left 899, right 909).} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\linelabel{ln:res-lat}\textit{Latency.} In the first run after the calibration, the sampling intervals of the Wi-Fi loop reached 4.0\,s against a nominal 0.04\,s, $K_p T$ reached 4, and the robot overshot B before converging back to it. In an emulation of the protocol with random delays of up to 2.5\,s, the gain limit of Algorithm~\ref{alg:control} removed the overshoot in five seeded runs, against up to 42.7\,mm without it, at the cost of completion times of 5.7--9.3\,s for 0.3\,m.\linelabel{ln:res-lat-end}
+
+\linelabel{ln:res-run}\textit{Overhead vision system.} The intrinsic calibration (12 Nov.\ 2026) kept 72 views, with an RMS reprojection error of 0.456\,px (target $\le 0.5$\,px; per view, mean 0.436\,px and maximum 0.908\,px), equivalent to 0.52--0.64\,mm between the plane of the cup tag and the floor. The focal lengths are 1388.45 and 1391.70\,px, and the principal point lies 38 and 50\,px from the center of the image, which confirms that a calibrated model, not an ideal pinhole, is needed. The floor registration with the six markers left a planar residual of 3.52\,mm RMS, within the $\pm 5$\,mm target.\linelabel{ln:res-run-end}
+
+\linelabel{ln:res-cyc}\textit{Multi-cycle runs (Micro-Test 4).} The robot ran three sessions of continuous A$\to$B$\to$A cycles without manual repositioning, carrying the cup full of water, between A $= (210, 600)$\,mm and B $= (1210, 600)$\,mm, and the vision system recorded $n = 39$ arrivals (Table~\ref{tab:runs}, Fig.~\ref{fig:runs}). Of all the arrivals, 32 (82.1\,\%) fell within 150\,mm, a radius used here to analyze the dispersion, with a mean radial error of $108.0 \pm 69.4$\,mm. Five arrivals above 200\,mm followed a loss of heading in the 180$^\circ$ turn at a station; without them (nominal regime, $n = 34$), 94.1\,\% fell within 150\,mm, with a mean error of $86.2 \pm 40.4$\,mm. In this regime, the error along the path, $e_\mathrm{long} = -43.8 \pm 40.3$\,mm, shows that the robot stops about 44\,mm short of both stations, and the error across it, $e_\mathrm{lat} = +42.5 \pm 61.8$\,mm, follows the yaw drift of the turns. Per cycle, 83.3--90.0\,\% of the arrivals fell within 150\,mm through the fourth cycle, except for one spike in the third cycle of the third session, against 50.0\,\% in the fifth ($155 \pm 90$\,mm). The mean error is above the 50\,mm of FR-04, and each leg took $28.6 \pm 16.1$\,s. In the logs of the robot (7115 control samples in the 39 legs), the sampling interval had a median of 0.084\,s, but the 2.4\,\% above 0.5\,s, up to 2.07\,s, took 23\,\% of the motion time, and the motion time of a leg, $23.1 \pm 9.3$\,s, grew with them ($r = 0.82$).\linelabel{ln:res-cyc-end}
+
+\begin{table}[!t]
+\caption{Arrivals of the Physical Robot Measured by the Overhead Camera}
+\label{tab:runs}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Metric} & \textbf{All arrivals ($n = 39$)} & \textbf{Nominal ($n = 34$)} \\
+\midrule
+Within 150\,mm & 32/39 (82.1\,\%) & 32/34 (94.1\,\%) \\
+Mean radial error $\pm$ SD (mm) & $108.0 \pm 69.4$ & $86.2 \pm 40.4$ \\
+Median (range) of the error (mm) & 89.8 (30.2--291.0) & 83.3 (30.2--168.4) \\
+Radial RMS error (mm) & 127.8 & 94.9 \\
+Along the path, $e_\mathrm{long}$ (mm) & $-66.8 \pm 73.2$ & $-43.8 \pm 40.3$ \\
+Across the path, $e_\mathrm{lat}$ (mm) & $+47.5 \pm 67.2$ & $+42.5 \pm 61.8$ \\
+Leg duration (s) & $28.6 \pm 16.1$ & $29.1 \pm 16.8$ \\
+\bottomrule
+\end{tabular}
+\par\smallskip
+\begin{minipage}{\columnwidth}\scriptsize Nominal: without the five arrivals above 200\,mm that followed a loss of heading in a turn.\end{minipage}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/physical_runs_results}
+\caption{Arrivals of the physical robot measured by the overhead camera in three sessions ($n = 39$; A $= (210, 600)$\,mm, B $= (1210, 600)$\,mm): (a) mean radial error per cycle and session, against the 150\,mm analysis radius; (b) arrival errors at B (outbound) and at A (return); and (c) filtered trajectories in the floor frame.}
+\label{fig:runs}
+\end{figure*}
+
+\linelabel{ln:res-bench}\textit{Weighing chain on the bench (Micro-Test 1).} The cell, the HX711, the Nano, and the HC-05 were assembled on the bench and calibrated with known masses, which gave the factor of $-1007.83$ counts/g of Section~\ref{sec:firmware}, and the mass sent over Bluetooth was checked against a kitchen scale (comparison not recorded). With a constant mass on the holder, 100 consecutive readings had a standard deviation $\sigma_m = 0.07$\,g, 3.5 times the electronic floor of Section~\ref{sec:resolution} but 36 times below the 2.5\,g target. In 30 placements and 30 removals of the cup full of water (349\,g in the bench log), the readings crossed $m_\mathrm{on}$ and $m_\mathrm{off}$ every time (30/30 each); the latency was not recorded, but it is bounded by the 0.46\,s between readings. The 3\,min hot-cup test has not been run.\linelabel{ln:res-bench-end}
+
+\linelabel{ln:res-fsm}\textit{State machine.} Against the simulated robot server (13 Nov.\ 2026), a dispatch to table~1 produced the transitions WAIT\_ORDER $\to$ TO\_TABLE at 3.88\,s, TO\_TABLE $\to$ AT\_TABLE at 14.41\,s after one 1\,m segment, AT\_TABLE $\to$ RETURN at 16.43\,s on the pickup command, and RETURN $\to$ WAIT\_ORDER at 31.50\,s after a straight segment and a turn. On the physical robot (17 Nov.), the same state machine took seven orders: the robot reached the table in four, but no return finished, three by the segment timeout within 66\,mm of the base and four by a second stall (three before the table, one in the turn at it). The return timeout, 23.8\,s, assumes the nominal 0.10\,m/s, whereas the return legs of Micro-Test~4 took $29.6 \pm 7.9$\,s; the cause of the stalls was not isolated.\linelabel{ln:res-fsm-end}
+
+\subsection{Compliance Matrix}
+\label{sec:compliance}
+\linelabel{ln:res-comp}Table~\ref{tab:compliance} compares the results with the requirements of Table~\ref{tab:acceptance_matrix} and their verification methods.
+
+\begin{table}[!t]
+\caption{Compliance Matrix of the Current Prototype}
+\label{tab:compliance}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.95cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}p{2.65cm}>{\raggedright\arraybackslash}p{2.65cm}@{}}
+\toprule
+\textbf{Req.} & \textbf{Target} & \textbf{Result} & \textbf{Status} \\
+\midrule
+FR-01 & $\bar m \ge 150$\,g & 30/30 placements detected (bench) & Met on the bench \\
+FR-02 & $\bar m < 50$\,g & 30/30 removals detected (bench) & Met on the bench \\
+FR-03 & $|e| \le 10$\,g; $\Delta m \le 5$\,g & $\sigma_m = 0.07$\,g (bench) & Pending (portion and $\Delta m$ tests) \\
+FR-04 & $\le 0.05$\,m & Mean 108\,mm (all 39), 86\,mm (nominal); 82\,\% within 150\,mm & Not met (open loop) \\
+FR-05 & Within 5\,s & -- & Pending (integration) \\
+NFR-01 & $< 180$\,s & 28.6\,s per 1.0\,m leg (robot); 11.27\,s for 1\,m (simulation) & Partially verified (transit only) \\
+NFR-02 & $\le 0.5$\,m/s$^2$ & 0.34\,m/s$^2$ (simulation); 0.68\,m/s$^2$ dynamic (model) & Not verified (runs with water; spill not weighed) \\
+NFR-03 & $\le$ \$8{,}000\,MXN & -- & Pending (cost audit in the logbook) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=================================================================
+% SECTION V: DISCUSSION
+%=================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+\linelabel{ln:disc}\textit{Meaning of the results.} The evidence covers the parts of the system separately; the integrated delivery, with the adapter on the moving robot, has not been run. The weighing chain detected every placement and removal, and its noise, 0.07\,g, leaves a wide margin to the 2.5\,g target and to the 5\,g threshold of $\Delta m$. On the floor, the robot reached the stations within 150\,mm in 82\,\% of 39 arrivals, but its mean error, 108\,mm over all the arrivals and 86\,mm without the five that followed a loss of heading, is above the 50\,mm of FR-04: the open-loop odometry stops it about 44\,mm short, about 4\,\% of the leg, which points to a residual scale error of the odometry, and the yaw drift of the turns accumulates until the error grows in the fifth cycle. Since the camera registers the floor with a residual of 3.52\,mm, an order of magnitude below these errors, they belong to the robot and not to the instrument. For objective~3, the acceleration limit, not the payload, governs the spill risk: simulation and model agree on 0.34\,m/s$^2$ at the cup, the sloshing model keeps a margin of about 6.8, and the limit test reaches 4.4\,m/s$^2$, close to~\eqref{eq:spill}. For NFR-01, a 1.0\,m leg took $28.6 \pm 16.1$\,s, about 2.5 times the 11.27\,s of the simulation; at 0.035\,m/s, a 5\,m route would use about 143\,s of the 180\,s window, which starts at the placement at A, and about 224\,s one standard deviation above, so NFR-01 cannot be guaranteed in open loop.\linelabel{ln:disc-end}
+
+\linelabel{ln:disc-fail}\textit{Failure analysis.} The failures on the robot share a cause, a parameter assumed instead of measured: the default 1336 counts/rev made the robot overshoot by 48\,\%, and the nominal 0.04\,s sampling interval hid intervals of up to 4\,s; both were found against an independent reference; the camera found two more, the residual drift of the odometry and the loss of heading in the turns, which produced the five largest errors; and the logs of the state machine on the robot show a fifth, a segment timeout computed from the nominal speed. The FMEA modes with the highest risk priority number (RPN) are an undetected obstacle (540), no stop when the link fails (450), and a dispatch with a hand on the cup (405). The state machine stops the wheels after 1\,s without link and has an obstacle cause, but neither has been tested on the robot, and the obstacle cause needs the ultrasonic readings; the stability rule of Section~\ref{sec:firmware} addresses the third.\linelabel{ln:disc-fail-end}
+
+\linelabel{ln:disc-lit}\textit{Comparison with the literature.} Like commercial serving robots~\cite{bear_servi,lg_servebot}, the adapter detects loading and unloading by weight, and it adds the mass as data, to check the portion and the loss in transit, not yet validated. As in~\cite{hamaguchi2005,mayer2012}, the start and stop transients excite the fundamental sloshing mode, here at 3.46\,Hz; a ramp of $2T_1$ achieves with one parameter what~\cite{hamaguchi2005} achieves with a designed acceleration pattern, at 0.14\,s per delivery. The false events of a table-embedded scale~\cite{mattfeld2017} justify the hysteresis and the stability rule, and, unlike in~\cite{hong2024}, the customer is notified on their own device, with an effect on the pickup that has not been measured.\linelabel{ln:disc-lit-end}
+
+\linelabel{ln:disc-lim}\textit{Limitations and threats to validity.} RoboCoffee is an early-stage prototype and is not ready for use in a real cafeteria. Its results hold only under the specific conditions of this paper: one robot on fixed routes in a 1.8\,m $\times$ 1.2\,m laboratory area without obstacles or people, the laboratory Wi-Fi, one paper cup full of water, and a camera that measures the arrivals but does not yet close the position loop. Within these conditions, (i) the simulation treats the coffee as a rigid mass, without wheel slip, encoder noise, or torque limit, in one deterministic run per scenario; (ii) the sloshing model is linear, undamped, and cylindrical, while the cup is tapered, and it has not been compared with a measurement; (iii) the bench tests used one cup and one constant mass and did not record the comparison with the reference scale, the latency, or the hot-cup drift; (iv) the runs used open-loop odometry between stations, so their errors include its drift, and the nominal regime excludes five outliers that the full statistics keep; (v) the uncertainty of the camera was estimated from its calibration residuals, not from tape-measured positions; (vi) $h_\mathrm{COM}$ and the tipping limit come from the model without the extension ring (20), which raises the center of mass and lowers the 6.4\,m/s$^2$ limit, though not to the 0.5\,m/s$^2$ of NFR-02, which would need $h_\mathrm{COM} > 1.18$\,m, while $h_f$ and the sloshing mode depend only on the cup; and (vii) without the manual-service baseline, the main metric of the differentiator cannot be evaluated.\linelabel{ln:disc-lim-end}
+
+\linelabel{ln:disc-rep}\textit{Replicability.} The parameters, the controller (Algorithm~\ref{alg:control}), the state machine (Table~\ref{tab:fsm}), and the message contracts are given in the paper, and the models, code, and logs are in the repository.\linelabel{ln:disc-rep-end}
+
+\linelabel{ln:disc-rec}\textit{Recommendations and next increment.} Before the integrated runs, we recommend closing the outer position loop with the overhead camera, which would remove the drift that limits the open-loop window to about four cycles, a scale correction of the odometry for the 44\,mm undershoot, timeouts of the state machine sized from the measured leg times, S-curve ramps of $2T_1$, the hysteresis rule in the firmware, the pack-voltage divider, the ultrasonic readings in the obstacle cause, and a higher cup, which the customer must now bend to take (FMEA). The next increment (I2, with I4) connects the adapter to the central computer on the moving robot, to measure the latency of the events and the log of the backend, and repeats the cycles in closed loop with the cup weighed before and after. Future work includes the time study, the capacity model of the fleet, tests with several robots, and, only after them, pilot tests in a cafeteria.\linelabel{ln:disc-rec-end}
+
+%=================================================================
+% SECTION VI: CONCLUSIONS
+%=================================================================
+\section{Conclusions}
+\label{sec:conclusions}
+
+\linelabel{ln:concl}This work asked how an intelligent adapter module can be integrated into a differential mobile platform for reliable, weight-verified, and autonomous coffee delivery without altering the barista workflow. The results support a design in three parts: a self-powered add-on on the standard pattern of the OAK9 that weighs the cup with a load cell; a state machine that uses the placement and removal of the cup as handover events, so that the barista only places the cup at A; and motion limits set from the sloshing mode of the cup. The evidence supports the weighing chain on the bench (30 of 30 placements and removals detected), arrivals within 150\,mm in 82\,\% of 39 runs with a cup full of water, measured by the overhead camera, and, in simulation, a cup acceleration of 0.34\,m/s$^2$, below the 0.5\,m/s$^2$ requirement. It does not yet support the 50\,mm positioning of FR-04, which needs the camera in the loop, the reliability of the delivery (on the robot, the state machine reached the table in four of seven orders and finished no return), the portion check, or a benefit for the customer: RoboCoffee is an early-stage laboratory prototype, not a system ready for a real cafeteria.\linelabel{ln:concl-a}
+
+\linelabel{ln:concl-b}The contribution is the combination, in an add-on for an existing base, of portion verification, in-transit mass loss, and notification on the customer's device, with a ramp set from the sloshing period of the cup, an overhead vision system independent of the odometry, and a documented set of integration failures. We recommend closing the position loop with the camera and setting the gain, the ramps, and the timeouts from the measured sampling interval, the sloshing period, and the leg times.\linelabel{ln:concl-end}
+
+%=================================================================
+% CLOSING SECTIONS
+%=================================================================
+\section*{Author Contributions}
+\label{sec:contrib}
+\linelabel{ln:contrib}C.~A. Flores-Sierra and A.~S. Mandujano-Rodríguez: electronics, design of the adapter, and writing of the manuscript. S. Gómez-Manríquez: web platform. T.~D. Ramírez-Alcalá: simulation in Webots and motion controller. J.~A. Hernández-Fernández: industrial engineering analysis, failure mode and effects analysis, and overhead vision measurement system. J.~A. Lizarraga and G. Baca: supervision.\linelabel{ln:contrib-end}
+
+\section*{Data Availability}
+\label{sec:data}
+\linelabel{ln:data}The repository of the project holds the \LaTeX{} sources (\url{paper/}); the firmware of the Nano (\url{firmware/}); the CAD model, the STL files, and the drawings of the adapter (\url{cad/}); the web platform and the scale logs (\url{plataforma-web/}); the state machine, the motion controller, the odometry calibration, and the motion and transition logs (\url{robot/}); the Webots model (\url{webots/}); the vision system, its calibrations, and the data of the 39 arrivals (\url{vision/}); the industrial-engineering products (\url{ingenieria-industrial/}); the experimental data and the BOM (\url{datos/}); and the D-Lab logbook, with the state-of-the-art matrix and the FMEA (\url{documentos/}): \url{https://github.com/AnaSofiaMandujano/RoboCoffee}.\linelabel{ln:data-end}
+
+\section*{Conflicts of Interest}
+\label{sec:coi}
+\linelabel{ln:coi}The authors declare no conflicts of interest.
+
+\section*{Acknowledgment}
+\label{sec:ack}
+\linelabel{ln:ack}The authors thank the LabDST at ITESO for the OAK9 platform. \linelabel{ln:ack-ai}During the preparation of this work, the authors used Claude Opus 5.5 (Anthropic), mainly to review the code of the prototype (the firmware of the Nano, the state machine, and the vision scripts), and also to format the manuscript in IEEE style, check it against the reviewers' comments, verify the references, compute the sloshing, gain, and log analyses, and draft parts of the text. The authors reviewed all the content, checked every reference against its source, and take full responsibility for this article.\linelabel{ln:ack-end}
+
+%=================================================================
+% BIBLIOGRAPHY
+%=================================================================
+\bibliographystyle{IEEEtran}
+\bibliography{bibliography}
+
+\end{document}
