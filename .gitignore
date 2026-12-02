@@ -1,0 +1,37 @@
+# LaTeX: archivos auxiliares
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+*.bbl
+*.blg
+*.lof
+*.lot
+output-subdoc/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+
+# Node / builds
+node_modules/
+build/
+dist/
+
+# Temporales de Office y del sistema
+~$*
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Videos y archivos pesados (van como liga en el README)
+*.mp4
+*.mov
+*.avi
+*.mkv
