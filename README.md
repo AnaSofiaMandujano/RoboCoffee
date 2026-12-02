@@ -126,7 +126,8 @@ RoboCoffee/
 │                             calibración de odometría y registros del 17 nov 2026
 ├── webots/                   mundos, controladores y PROTOs con sus mallas
 ├── vision/                   sistema de visión cenital, calibraciones y datos de las 39 llegadas
-├── ingenieria-industrial/    productos de ingeniería industrial del proyecto
+├── ingenieria-industrial/    productos de ingeniería industrial (AMEF, tiempos, capacidad, KPI)
+│   └── flexsim/              modelos de FlexSim y resultados del Experimenter
 ├── datos/                    datos de las micropruebas, indicadores de desempeño y BOM
 ├── documentos/               bitácora D-Lab (estado del arte), AMEF y diferenciador tecnológico
 └── media/                    fotografías del prototipo e imágenes de este README

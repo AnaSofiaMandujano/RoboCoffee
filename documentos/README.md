@@ -1,4 +1,6 @@
 # documentos/
 
-Bitácora D-Lab (con la matriz del estado del arte), AMEF del robot (39 modos de falla),
-diferenciador tecnológico y otros entregables del curso.
+| Archivo | Contenido | Responsable |
+|---|---|---|
+| `bitacora_dlab_equipo4.xlsx` | Bitácora D-Lab del equipo: bitácora semanal, registro de decisiones, pruebas y experimentos, problemas y cambios, producto científico | Equipo 4 |
+| `diferenciador_tecnologico.html` | Diferenciador tecnológico del proyecto | Clara Alejandra Flores Sierra |
